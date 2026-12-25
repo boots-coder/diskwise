@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta charset="utf-8"><title>terminal</title>
+<style>
+html { background: #e5e7eb; }
+body { margin: 0; height: calc(100vh - 48px); display: flex; }
+.win { margin: 20px 24px; flex: 1; border-radius: 12px; background: #0d1117; box-shadow: 0 10px 28px rgba(0,0,0,.28); overflow: hidden; display: flex; flex-direction: column; }
+.bar { height: 34px; background: #1f2630; display: flex; align-items: center; padding: 0 14px; gap: 8px; color: #9ca3af; font: 12.5px -apple-system, "PingFang SC", sans-serif; }
+.dot { width: 12px; height: 12px; border-radius: 50%; }
+.title { flex: 1; text-align: center; margin-right: 52px; }
+pre { margin: 0; padding: 14px 18px; color: #e6edf3; font: 12px/1.55 "SF Mono", Menlo, Monaco, monospace; white-space: pre-wrap; word-break: break-all; flex: 1; }
+.w { display: inline-block; width: 2ch; text-align: center; }
+.pr { color: #7dd3fc; }
+.cur { display: inline-block; width: .6em; height: 1.15em; background: #e6edf3; vertical-align: text-bottom; }
+</style></head><body>
+<main class="win"><div class="bar"><i class="dot" style="background:#ff5f57"></i><i class="dot" style="background:#febc2e"></i><i class="dot" style="background:#28c840"></i><span class="title">alex — zsh</span></div><pre id="t"></pre></main>
+<script>
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+// 中文和全角标点各占两格，和终端里一样，列才对得齐
+const wide = (s) => esc(s).replace(/[\u2e80-\u9fff\uff00-\uffef\u3000-\u303f]/g, (c) => `<span class="w">${c}</span>`);
+window.__term = (blocks, typing) => {
+  document.getElementById("t").innerHTML = blocks.map((b) => `<span class="pr">alex@mac ~ % </span>${wide(b.cmd)}` + (b.out != null ? "\n" + wide(b.out) : "")).join("\n") + (typing ? '<span class="cur"></span>' : "");
+};
+</script></body></html>

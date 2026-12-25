@@ -1,0 +1,959 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>diskwise</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light;
+  --plane: #f9f9f9; --surface: #ffffff; --surface2: #f3f3f3;
+  --ink: #191919; --ink2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+  --ring: rgba(11,11,11,0.10);
+  /* 可删把握：同一种蓝，越深越有把握（顺序量，一种色相） */
+  --b0: #0f4a96; --b1: #257de0; --b2: #84b9f3;
+  --b0-ink: #ffffff; --b1-ink: #ffffff; --b2-ink: #0b0b0b;
+  /* 不是候选的：中性灰 */
+  --keep: #b4b4b4; --prot: #8c8c8c; --sys: #e0e0e0; --scat: #e0e0e0; --none: #e0e0e0; --mixed: #f3f3f3;
+  --gray-ink: #191919;
+  --good: #006c10; --warn-bg: #fff6df; --warn-ink: #6b4a00;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --plane: #0b0b0b; --surface: #191919; --surface2: #232323;
+    --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
+    --ring: rgba(255,255,255,0.10);
+    --b0: #84b9f3; --b1: #338ced; --b2: #1757ac;
+    --b0-ink: #0b0b0b; --b1-ink: #0b0b0b; --b2-ink: #ffffff;
+    --keep: #5a5a5a; --prot: #7c7c7c; --sys: #343434; --scat: #343434; --none: #343434; --mixed: #212121;
+    --gray-ink: #efefef;
+    --good: #53c556; --warn-bg: #3a2f10; --warn-ink: #f3d58a;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--plane); color: var(--ink);
+  font: 14px/1.5 system-ui, -apple-system, "PingFang SC", "Segoe UI", sans-serif; }
+main { max-width: 1320px; margin: 0 auto; padding: 20px 24px 140px; }
+h1 { font-size: 20px; margin: 0; font-weight: 650; }
+h2 { font-size: 15px; margin: 0 0 12px; font-weight: 650; }
+.sub { color: var(--ink2); font-size: 13px; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 18px 20px; margin-top: 16px; }
+.row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.grow { flex: 1; }
+button, select, input[type=search] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis);
+  border-radius: 8px; padding: 6px 12px; }
+button { cursor: pointer; }
+button:hover { background: var(--surface2); }
+button.primary { background: var(--b1); border-color: var(--b1); color: var(--b1-ink); font-weight: 600; }
+button.primary:hover { filter: brightness(1.08); }
+button:disabled { opacity: .5; cursor: default; }
+button.link { border: none; background: none; padding: 0; color: var(--b1); text-decoration: underline; text-underline-offset: 2px; }
+input[type=search] { min-width: 220px; }
+.banner { background: var(--warn-bg); color: var(--warn-ink); border-radius: 8px; padding: 8px 12px; margin-top: 12px; font-size: 13px; }
+.banner:empty { display: none; }
+
+/* 概况 */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 14px; }
+.tile { border: 1px solid var(--ring); border-radius: 10px; padding: 12px 14px; cursor: pointer; background: var(--surface); text-align: left; }
+.tile:hover { background: var(--surface2); }
+.tile .k { display: flex; align-items: center; gap: 8px; color: var(--ink2); font-size: 13px; }
+.tile .v { font-size: 26px; font-weight: 650; margin-top: 2px; letter-spacing: -0.01em; }
+.tile .d { color: var(--ink2); font-size: 12px; margin-top: 2px; }
+.sw { width: 12px; height: 12px; border-radius: 3px; flex: none; display: inline-block; }
+.bar { display: flex; gap: 2px; height: 22px; margin-top: 14px; border-radius: 6px; overflow: hidden; }
+.bar > div { min-width: 2px; }
+.legend { display: flex; gap: 6px 18px; flex-wrap: wrap; margin-top: 10px; font-size: 12.5px; color: var(--ink2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend b { color: var(--ink); font-weight: 600; }
+
+/* 面积图 */
+#crumbs { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; font-size: 13px; }
+#crumbs button { border: none; background: none; padding: 2px 6px; border-radius: 6px; color: var(--b1); }
+#crumbs button:hover { background: var(--surface2); }
+#crumbs .cur { padding: 2px 6px; font-weight: 600; }
+#crumbs .sep { color: var(--axis); }
+#mapwrap { position: relative; margin-top: 10px; }
+#map { width: 100%; height: 580px; display: block; border-radius: 8px; cursor: pointer; }
+#tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface); color: var(--ink); border: 1px solid var(--ring);
+  box-shadow: 0 6px 24px rgba(0,0,0,.18); border-radius: 10px; padding: 10px 12px; max-width: 420px; font-size: 13px; display: none; }
+#tip .t1 { font-weight: 650; font-size: 15px; }
+#tip .t2 { font-weight: 600; overflow-wrap: anywhere; margin-top: 2px; }
+#tip .t3 { color: var(--ink2); margin-top: 4px; overflow-wrap: anywhere; }
+#tip .t4 { margin-top: 6px; display: flex; align-items: center; gap: 6px; }
+
+/* 列表 */
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tab { border: 1px solid var(--ring); background: var(--surface); border-radius: 999px; padding: 4px 12px; font-size: 13px; color: var(--ink2); }
+.tab[aria-pressed=true] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.tab small { opacity: .8; margin-left: 4px; }
+.tablewrap { overflow-x: auto; }
+table { width: 100%; min-width: 1010px; border-collapse: collapse; margin-top: 12px; table-layout: fixed; }
+th { text-align: left; font-weight: 600; font-size: 12.5px; color: var(--ink2); padding: 6px 8px; border-bottom: 1px solid var(--axis); white-space: nowrap; }
+th.sort { cursor: pointer; }
+td { padding: 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+tr.it { cursor: pointer; }
+tr.it:hover td { background: var(--surface2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nm { font-weight: 600; overflow-wrap: anywhere; }
+.pth { color: var(--ink2); font-size: 12px; overflow-wrap: anywhere; }
+.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; }
+.chip { display: inline-block; font-size: 11.5px; border: 1px solid var(--ring); border-radius: 999px; padding: 0 7px; color: var(--ink2); margin: 2px 4px 0 0; white-space: nowrap; }
+.why { color: var(--ink2); font-size: 12.5px; }
+.conf { display: inline-block; width: 44px; height: 6px; border-radius: 3px; background: var(--grid); vertical-align: middle; margin-right: 6px; overflow: hidden; }
+.conf i { display: block; height: 100%; background: var(--ink2); }
+tr.detail td { background: var(--surface2); padding: 12px 16px 14px; }
+.dl { display: grid; grid-template-columns: 92px 1fr; gap: 4px 12px; font-size: 13px; }
+.dl dt { color: var(--ink2); }
+.dl dd { margin: 0; overflow-wrap: anywhere; }
+.kids { margin-top: 10px; font-size: 12.5px; columns: 2; column-gap: 28px; }
+.kids div { display: flex; justify-content: space-between; gap: 10px; break-inside: avoid; padding: 1px 0; }
+.kids span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kids span:last-child { color: var(--ink2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kids.one { columns: 1; margin-top: 4px; }
+.kids a { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.muted { color: var(--ink2); }
+pre { background: var(--surface2); border-radius: 8px; padding: 10px 12px; overflow: auto; max-height: 360px; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+details > summary { cursor: pointer; font-weight: 650; font-size: 15px; }
+.dup { border-top: 1px solid var(--grid); padding: 8px 0; font-size: 13px; }
+.dup .pth { font-size: 12.5px; }
+ul.notes { margin: 8px 0 0; padding-left: 20px; color: var(--ink2); font-size: 13px; }
+ul.notes li { margin: 3px 0; }
+code { background: var(--surface2); border-radius: 4px; padding: 0 4px; font-size: 12.5px; }
+
+/* 勾选和清理 */
+td.ck, th.ck { padding-right: 0; }
+input[type=checkbox] { width: 15px; height: 15px; margin: 3px 0 0; accent-color: var(--b1); cursor: pointer; }
+input[type=checkbox]:disabled { cursor: not-allowed; opacity: .35; }
+#cleanbar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(960px, calc(100% - 32px)); z-index: 20;
+  background: var(--surface); border: 1px solid var(--ring); border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.28); padding: 12px 16px; }
+#cleanbar[hidden] { display: none; }
+#cleanbar .big { font-size: 16px; font-weight: 650; }
+.batch { border-top: 1px solid var(--grid); padding: 14px 0 12px; }
+.batch:first-child { border-top: none; padding-top: 0; }
+.bs { margin-top: 6px; font-size: 13.5px; }
+.ent { display: grid; grid-template-columns: 1fr auto auto auto; gap: 2px 12px; align-items: baseline; font-size: 12.5px; padding: 4px 0; border-top: 1px dashed var(--grid); }
+.ent .note { grid-column: 1 / -1; color: var(--ink2); }
+.ent .sz { color: var(--ink2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.batch details { margin-top: 8px; }
+.batch details > summary { font-size: 13px; font-weight: 600; color: var(--ink2); }
+.meter { margin-top: 10px; max-width: 640px; }
+.mrow { display: grid; grid-template-columns: 92px 1fr 92px; gap: 10px; align-items: center; margin-top: 6px; font-size: 13px; }
+.mrow .ml { color: var(--ink2); }
+.mb { height: 12px; background: var(--surface2); border-radius: 4px; overflow: hidden; }
+.mb i { display: block; height: 100%; border-radius: 0 4px 4px 0; }
+.mb i.p { background: var(--axis); }
+.mb i.a { background: var(--b1); }
+.mv { text-align: right; font-variant-numeric: tabular-nums; }
+.stripe { background: repeating-linear-gradient(135deg, var(--b1) 0 4px, var(--surface2) 4px 8px); }
+.pill { font-size: 11.5px; border: 1px solid var(--axis); border-radius: 999px; padding: 1px 8px; color: var(--ink2); margin-left: 8px; vertical-align: middle; font-weight: 500; }
+.pill[hidden] { display: none; }
+button.danger { border-color: var(--ink); font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <div class="row">
+    <div class="grow">
+      <h1>diskwise<span class="pill" id="demopill" hidden data-zh="演示数据" data-en="demo data"></span></h1>
+      <div class="sub" id="scaninfo"></div>
+    </div>
+    <button id="btn-lang" title="Language / 语言">EN</button>
+    <button id="btn-rejudge" data-zh="重新判断" data-en="Re-judge" data-zh-title="保护名单或规则改了以后，不重新扫描，只重新出结论" data-en-title="After editing the protect list or the rules: redo the verdicts without rescanning"></button>
+    <button id="btn-rescan" class="primary" data-zh="重新扫描" data-en="Rescan"></button>
+  </div>
+  <div class="banner" id="stage"></div>
+
+  <section class="card" id="overview">
+    <h2 data-zh="这块盘现在的样子" data-en="Your disk right now"></h2>
+    <div class="bar" id="diskbar" role="img" data-zh-label="磁盘占用构成" data-en-label="What the disk is made of"></div>
+    <div class="legend" id="disklegend"></div>
+    <div class="tiles" id="tiles"></div>
+    <div class="row" id="quick" style="margin-top:14px"></div>
+    <ul class="notes" id="notes"></ul>
+  </section>
+
+  <section class="card" id="cleancard" hidden>
+    <h2 data-zh="清理记录" data-en="Cleanup history"></h2>
+    <div id="cleanbody"></div>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <h2 style="margin:0" data-zh="空间都在哪" data-en="Where the space is"></h2>
+      <span class="sub" id="mapsub"></span>
+    </div>
+    <div id="crumbs" style="margin-top:10px"></div>
+    <div id="mapwrap"><canvas id="map"></canvas></div>
+    <div class="legend" id="maplegend"></div>
+  </section>
+
+  <section class="card" id="listcard">
+    <div class="row">
+      <h2 style="margin:0" data-zh="一条条看" data-en="Item by item"></h2>
+      <span class="sub" id="listinfo"></span>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <div class="tabs" id="tabs"></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <select id="cat" data-zh-label="类别" data-en-label="Category"></select>
+      <input type="search" id="q" data-zh-ph="搜路径或名字" data-en-ph="Search path or name" data-zh-label="搜索" data-en-label="Search">
+      <span class="sub" data-zh="默认按“可删把握 × 能腾出”排，点表头可以换。勾选要清理的，在页面底部确认。" data-en="Sorted by “confidence × space freed”; click a header to change. Tick what you want to clean, then confirm in the bar at the bottom."></span>
+    </div>
+    <div class="tablewrap"><table>
+      <colgroup><col style="width:34px"><col style="width:120px"><col><col style="width:92px"><col style="width:92px"><col style="width:108px"><col style="width:25%"><col style="width:98px"></colgroup>
+      <thead><tr>
+        <th class="ck"><input type="checkbox" id="selall" data-zh-title="勾选或取消当前筛选出来的全部（能清理的）" data-en-title="Select or clear everything in the current filter (that can be cleaned)"></th>
+        <th class="sort" data-k="conf" data-zh="判断" data-en="Verdict"></th>
+        <th class="sort" data-k="name" data-zh="是什么 / 在哪" data-en="What / where"></th>
+        <th class="sort num" data-k="free" data-zh="能腾出" data-en="Frees" data-zh-title="只删这一条，磁盘上实际多出来的空间" data-en-title="Space you actually get back by deleting just this row"></th>
+        <th class="sort num" data-k="size" data-zh="占用" data-en="Size" data-zh-title="账面大小；和别处共用磁盘块的部分也算在里面" data-en-title="Listed size, including blocks shared with other files"></th>
+        <th data-zh="类别" data-en="Category"></th>
+        <th data-zh="依据" data-en="Why"></th>
+        <th class="sort num" data-k="age" data-zh="最近动过" data-en="Last touched"></th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <div class="row" style="margin-top:12px"><button id="more" hidden data-zh="再显示 200 条" data-en="Show 200 more"></button></div>
+  </section>
+
+  <section class="card" id="aicard">
+    <h2 data-zh="让模型猜用途" data-en="Let a model guess"></h2>
+    <div class="sub" data-zh="规则认不出来的大块（比如一个没头没尾的 3 GB 文件），可以把它的元信息交给模型猜是什么。先报价，点了才发。" data-en="Big items the rules cannot identify (say, an anonymous 3 GB file) can be described to a model by their metadata so it can guess what they are. You get a quote first; nothing is sent until you click."></div>
+    <div id="aibody" style="margin-top:12px"></div>
+  </section>
+
+  <section class="card">
+    <details id="dupbox">
+      <summary><span data-zh="内容相同的大文件" data-en="Large files with identical content"></span> <span class="sub" id="dupinfo"></span></summary>
+      <div id="dups" style="margin-top:8px"></div>
+    </details>
+  </section>
+</main>
+<div id="cleanbar" hidden>
+  <div class="row">
+    <div class="grow"><div class="big" id="cb-main"></div><div class="sub" id="cb-sub"></div></div>
+    <button id="cb-clear" data-zh="取消勾选" data-en="Clear"></button>
+    <button id="cb-go" class="primary" data-zh="移到废纸篓" data-en="Move to Trash"></button>
+  </div>
+</div>
+<div id="tip"></div>
+
+<script>
+"use strict";
+// ---------------- 语言 ----------------
+let LANG = (navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en";
+const ZH = () => LANG === "zh";
+const L = (zh, en) => (LANG === "zh" ? zh : en);
+const BN_ZH = ["可放心删", "大概率没用", "需要你看", "建议保留", "受保护", "系统", "零散"];
+const BN_EN = ["Safe to delete", "Probably unused", "Needs your review", "Keep", "Protected", "System", "Scattered"];
+const bn = (i) => (ZH() ? BN_ZH : BN_EN)[i];
+const BVAR = ["--b0", "--b1", "--b2", "--keep", "--prot", "--sys", "--scat"];
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const $ = (id) => document.getElementById(id);
+function applyStatic() {
+  document.documentElement.lang = ZH() ? "zh-CN" : "en";
+  document.title = L("diskwise · 磁盘里都是什么", "diskwise · what is on your disk");
+  const pick = (e, k) => e.dataset[(ZH() ? "zh" : "en") + k];
+  for (const e of document.querySelectorAll("[data-zh]")) e.textContent = pick(e, "");
+  for (const e of document.querySelectorAll("[data-zh-title]")) e.title = pick(e, "Title");
+  for (const e of document.querySelectorAll("[data-zh-ph]")) e.placeholder = pick(e, "Ph");
+  for (const e of document.querySelectorAll("[data-zh-label]")) e.setAttribute("aria-label", pick(e, "Label"));
+  $("btn-lang").textContent = ZH() ? "EN" : "中文";
+  mapSub();
+}
+
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (k === "class") e.className = v;
+    else if (k === "style") e.style.cssText = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, "");
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(String(k)));
+  return e;
+}
+// replaceChildren 会把 null 写成字面的 “null”，这里先滤掉
+function setKids(e, ...kids) { e.replaceChildren(...kids.flat().filter((k) => k != null && k !== false)); }
+function mixText(n) {
+  if (!n.mx) return "";
+  const parts = n.mx.map((v, i) => (v > 0 ? `${bn(i)} ${human(v)}` : "")).filter(Boolean);
+  return parts.length ? L("里面：", "Inside: ") + parts.join(L("，", ", ")) : L("里面没有列为候选的东西", "Nothing inside is a candidate");
+}
+// 英文里 1 条不带 s
+const ni = (n) => (n === 1 ? "1 item" : n + " items");
+function human(b) {
+  const u = ["B", "KB", "MB", "GB", "TB"]; let v = b, i = 0;
+  while (v >= 1000 && i < 4) { v /= 1000; i++; }
+  if (i === 0) return b + " B";
+  return (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)) + " " + u[i];
+}
+function ago(t) {
+  if (!t || t <= 0) return "—";
+  const d = Math.max(0, Math.floor((Date.now() / 1000 - t) / 86400));
+  if (d === 0) return L("今天", "today");
+  if (d < 30) return L(d + " 天前", d + " d ago");
+  if (d < 365) return L(Math.floor(d / 30) + " 个月前", Math.floor(d / 30) + " mo ago");
+  const y = (d / 365).toFixed(1).replace(/\.0$/, "");
+  return L(y + " 年前", y + " y ago");
+}
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function clock(t) {
+  const d = new Date(t * 1000), p = (n) => String(n).padStart(2, "0"), hm = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  return L(`${d.getMonth() + 1} 月 ${d.getDate()} 日 ${hm}`, `${MON[d.getMonth()]} ${d.getDate()}, ${hm}`);
+}
+// 文件个数：中文按“万”，英文按 k / M
+function cnt(n) { return ZH() ? (n >= 1e4 ? `${(n / 1e4).toFixed(0)} 万` : `${n} `) : n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(0)}k` : String(n); }
+async function api(path, post) {
+  const r = await fetch(path, post ? { method: "POST", headers: { "X-Diskwise": "1" } } : undefined);
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+function swatch(b) { return el("i", { class: "sw", style: `background:var(${BVAR[b] || "--none"})` }); }
+
+// ---------------- 状态 ----------------
+const S = { version: -1, gen: -1, summary: null, items: [], byId: new Map(), tab: "cand", cat: "", q: "", sort: "score", dir: -1, limit: 200,
+  open: null, mapId: 0, map: null, rects: [], hover: null, sel: new Set(), hist: null, histAll: false, cleanMsg: null, busy: false };
+const cleanable = (it) => !it.gone && !it.lock;
+
+// ---------------- 概况 ----------------
+function renderOverview() {
+  const s = S.summary; if (!s) return;
+  const b = s.buckets, v = s.vol;
+  $("demopill").hidden = !s.demo;
+  const secs = (s.duration_ms / 1000).toFixed(0);
+  $("scaninfo").textContent = L(`上次扫描：${clock(s.scanned_at)}，用了 ${secs} 秒，${cnt(s.files)}个文件、${cnt(s.dirs)}个目录`,
+    `Last scan: ${clock(s.scanned_at)}, took ${secs} s, ${cnt(s.files)} files in ${cnt(s.dirs)} folders`)
+    + (s.cache_hits ? L(`（受系统保护的应用数据 ${s.cache_hits} 个目录直接用了上次的结果，重读 ${s.slow_dirs} 个）`,
+      ` (${s.cache_hits} protected app-data folders reused from last time, ${s.slow_dirs} re-read)`) : "");
+  const tr = s.in_trash || { free: 0, size: 0, count: 0 };
+  const other = Math.max(0, v.total - v.free - v.used);
+  // 条上画的是“删掉能腾出多少”，不是账面大小
+  const rest = Math.max(0, v.used - b[0].free - b[1].free - b[2].free - tr.free);
+  const segs = [
+    [bn(0), b[0].free, "--b0"], [bn(1), b[1].free, "--b1"], [bn(2), b[2].free, "--b2"],
+    [L("在废纸篓里，还没腾出", "In the Trash, not freed yet"), tr.free, "stripe"],
+    [L("其余已用", "Other used"), rest, "--keep"], [L("系统卷、交换文件等", "System volume, swap, etc."), other, "--sys"], [L("可用", "Free"), v.free, "--none"],
+  ];
+  const bar = $("diskbar"); bar.replaceChildren();
+  const lg = $("disklegend"); lg.replaceChildren();
+  for (const [name, size, c] of segs) {
+    if (size <= 0) continue;
+    const paint = c === "stripe" ? { class: "stripe" } : { style: `background:var(${c})` };
+    bar.append(el("div", { ...paint, style: `flex:${size} 0 0;` + (paint.style || ""), title: `${name} ${human(size)}` }));
+    lg.append(el("span", null, el("i", { class: "sw " + (paint.class || ""), style: paint.style || "" }), name + " ", el("b", null, human(size))));
+  }
+  const tiles = $("tiles"); tiles.replaceChildren();
+  const tile = (sw, title, value, desc, tab) => tiles.append(el("button", { class: "tile", onclick: () => { setTab(tab); $("listcard").scrollIntoView({ behavior: "smooth" }); } },
+    el("div", { class: "k" }, sw, title), el("div", { class: "v" }, value), el("div", { class: "d" }, desc)));
+  tile(el("i", { class: "sw", style: "background:var(--none);border:1px solid var(--axis)" }), L("现在可用", "Free now"), human(v.free),
+    L(`共 ${human(v.total)}，已用 ${(100 * (1 - v.free / v.total)).toFixed(0)}%`, `of ${human(v.total)}, ${(100 * (1 - v.free / v.total)).toFixed(0)}% used`), "cand");
+  // 大数字是整组删掉实际能腾出的；账面比它多出来的部分，磁盘块还被别处占着
+  const book = (k) => { const gap = b[k].size - b[k].free; return gap > (1 << 30) ? L(`。账面 ${human(b[k].size)}，差的 ${human(gap)} 和别处共用磁盘块，删了也腾不出`,
+    `. Listed as ${human(b[k].size)}; the other ${human(gap)} shares disk blocks with other files and would not be freed`) : ""; };
+  const head = (k) => L(`${bn(k)} · 能腾出`, `${bn(k)} · frees`);
+  tile(swatch(0), head(0), human(b[0].free), L(`${b[0].count} 条，缓存、依赖、构建产物这类能重新生成的`, `${ni(b[0].count)}: caches, dependencies and build output that can be regenerated`) + book(0), "0");
+  tile(swatch(1), head(1), human(b[1].free), L(`${b[1].count} 条，建议扫一眼再删`, `${ni(b[1].count)}, worth a quick look first`) + book(1), "1");
+  tile(swatch(2), head(2), human(b[2].free), L(`${b[2].count} 条，规则拿不准`, `${ni(b[2].count)} the rules are unsure about`) + book(2), "2");
+  tile(el("i", { class: "sw", style: "background:var(--surface);border:1.5px dashed var(--ink2)" }), L("等模型判断 · 能腾出", "Waiting for a model · frees"), human(tabFree("ai")),
+    L(`${s.ai.count} 条，规则认不出是什么（和前面几组有重叠）`, `${ni(s.ai.count)} the rules cannot identify (overlaps the groups above)`), "ai");
+
+  // 一键勾选“可放心删”
+  const safe = S.items.filter((it) => it.bucket === 0 && cleanable(it));
+  setKids($("quick"), safe.length ? [
+    el("button", { class: "primary", onclick: () => { for (const it of safe) S.sel.add(it.id); S.tab = "0"; S.limit = 200; S.open = null; renderList(); updateBar(); $("listcard").scrollIntoView({ behavior: "smooth" }); } },
+      L(`勾选全部“可放心删”（${safe.length} 条）`, safe.length === 1 ? "Select the 1 “Safe to delete” item" : `Select all ${safe.length} “Safe to delete” items`)),
+    el("span", { class: "sub" }, L("勾选后在页面底部确认。只移到废纸篓，随时可以撤销。", "Then confirm in the bar at the bottom. Items only go to the Trash and can be put back at any time.")),
+  ] : []);
+
+  const notes = $("notes"); notes.replaceChildren();
+  if (s.scanned - s.real > (1 << 30)) notes.append(el("li", null, L(
+    `每条有两个数：“占用”是账面大小，“能腾出”是只删这一条磁盘上实际多出来的空间。两个数不一样，是因为克隆文件和硬链接共用磁盘块——只删其中一处，磁盘块还被别处占着。各目录账面加起来是 ${human(s.scanned)}，去掉重复算的以后是 ${human(s.real)}。`,
+    `Every row has two numbers: “Size” is what it appears to take, “Frees” is what you actually get back by deleting just that row. They differ because cloned files and hard links share disk blocks: delete one and the blocks are still held by the other. Folder sizes add up to ${human(s.scanned)}; counting shared blocks once gives ${human(s.real)}.`)
+    + (s.lost > (100 << 20) ? L(`另有 ${human(s.lost)} 的文件找不齐和谁共用（多半是克隆之后又改过的），一律按腾不出算。`,
+      ` Another ${human(s.lost)} belongs to files whose sharing partners could not all be found (usually clones that were modified later); it is counted as not freeable.`) : "")));
+  const unseen = v.used - s.real;
+  if (s.errors > 0) notes.append(el("li", null, L(`有 ${s.errors} 个目录读不了（只有系统能进的，比如 Spotlight 索引、文件版本库），它们的大小没算进来。`,
+    `${s.errors} folders could not be read (system-only ones such as the Spotlight index and document versions); their size is not included.`)
+    + (unseen > (1 << 30) && !s.partial ? L(`这个卷实际占用 ${human(v.used)}，比读到的多 ${human(unseen)}，就在这些目录和文件系统自己的开销里。`,
+      ` The volume actually uses ${human(v.used)}, ${human(unseen)} more than was read: that is in those folders and the file system's own overhead.`) : "")));
+  if (b[6].size > 0) notes.append(el("li", null, L(`还有 ${human(b[6].size)} 是散在各处的小文件和小目录（单个不到 ${human(s.min_item)}），没法逐个判断，列表里归在“零散”。`,
+    `Another ${human(b[6].size)} is small files and folders scattered around (each under ${human(s.min_item)}); they cannot be judged one by one and are listed as “Scattered”.`)));
+  const cfg = s.config_dir || "config";
+  notes.append(el("li", null, L("保护名单在 ", "The protect list is in "), el("code", null, cfg + "/protect.txt"), L("，绝不发给云端的目录在 ", "; folders never sent to a cloud model are in "),
+    el("code", null, cfg + "/local-only.txt"), L("，改完点“重新判断”。", ". Click “Re-judge” after editing.")));
+}
+
+// ---------------- 面积图 ----------------
+function squarify(items, x, y, w, h) {
+  const total = items.reduce((a, b) => a + b.v, 0), out = [];
+  if (total <= 0 || w <= 0 || h <= 0) return out;
+  const scale = (w * h) / total;
+  let row = [], sum = 0, rx = x, ry = y, rw = w, rh = h, i = 0;
+  const worst = (r, s, side) => {
+    if (!r.length) return Infinity;
+    let mx = 0, mn = Infinity;
+    for (const it of r) { const a = it.v * scale; if (a > mx) mx = a; if (a < mn) mn = a; }
+    const ss = s * scale;
+    return Math.max((side * side * mx) / (ss * ss), (ss * ss) / (side * side * mn));
+  };
+  const flush = () => {
+    const area = sum * scale;
+    if (rw >= rh) { const cw = area / rh; let cy = ry; for (const it of row) { const ch = (it.v * scale) / cw; out.push({ it, x: rx, y: cy, w: cw, h: ch }); cy += ch; } rx += cw; rw -= cw; }
+    else { const ch = area / rw; let cx = rx; for (const it of row) { const cw = (it.v * scale) / ch; out.push({ it, x: cx, y: ry, w: cw, h: ch }); cx += cw; } ry += ch; rh -= ch; }
+    row = []; sum = 0;
+  };
+  while (i < items.length) {
+    const side = Math.min(rw, rh), it = items[i];
+    if (!row.length || worst(row.concat([it]), sum + it.v, side) <= worst(row, sum, side)) { row.push(it); sum += it.v; i++; }
+    else flush();
+  }
+  if (row.length) flush();
+  return out;
+}
+function fillFor(n) {
+  if (n.other) return ["--none", "--gray-ink"];
+  const b = n.b;
+  if (b >= 0 && b <= 2) return [BVAR[b], `--b${b}-ink`];
+  if (b >= 3 && b <= 6) return [BVAR[b], "--gray-ink"];
+  if (b === -1) return ["--mixed", "--gray-ink"];
+  return ["--none", "--gray-ink"];
+}
+// 一层只有一个子目录（比如 Users 下面只有你的个人目录）就并成一格，省掉一层标题
+function compress(n) {
+  while (n.d && n.k && n.k.length === 1 && n.k[0].k && n.k[0].k.length > 0 && n.o < n.s * 0.03) {
+    const c = n.k[0];
+    n = Object.assign({}, c, { n: n.n + "/" + c.n });
+  }
+  return n;
+}
+function fitText(ctx, text, maxw) {
+  if (ctx.measureText(text).width <= maxw) return text;
+  let lo = 0, hi = text.length;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ctx.measureText(text.slice(0, m) + "…").width <= maxw) lo = m; else hi = m - 1; }
+  return lo > 0 ? text.slice(0, lo) + "…" : "";
+}
+function drawMap() {
+  const cv = $("map"), data = S.map; if (!data) return;
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  S.rects = [];
+  const cache = {}, col = (name) => (cache[name] ??= css(name));
+  const ink2 = col("--ink2");
+  const draw = (n, x, y, w, h, depth, path) => {
+    if (w < 1 || h < 1) return;
+    const kids = (n.k || []).map((k) => ({ v: k.s, n: k }));
+    const more = Math.max(0, n.nk - (n.k || []).length);
+    if (n.o > 0 && kids.length) kids.push({ v: n.o, n: { n: L(`其余 ${more} 项`, `${more} more`), s: n.o, b: n.b === -1 ? -2 : n.b, other: true, parent: n } });
+    const asGroup = kids.length > 0 && w > 46 && h > 40 && depth < 9;
+    if (!asGroup) {
+      const [fill, ink] = fillFor(n);
+      // 相邻方块之间留 2px 的底色缝，不描边
+      const gx = x + 1, gy = y + 1, gw = Math.max(0, w - 2), gh = Math.max(0, h - 2);
+      let inkAt = () => col(ink);
+      ctx.save();
+      ctx.beginPath();
+      if (gw > 6 && gh > 6) ctx.roundRect(gx, gy, gw, gh, 3); else ctx.rect(gx, gy, gw, gh);
+      ctx.clip();
+      if (n.b === -1 && n.mx && n.s > 0) {
+        // 没展开的目录：从上到下是“其余”“需要你看”“大概率没用”“可放心删”，高度按字节占比，面积仍然代表大小
+        const restBytes = Math.max(0, n.s - n.mx[0] - n.mx[1] - n.mx[2]);
+        const parts = [[restBytes, "--none", "--gray-ink"], [n.mx[2], "--b2", "--b2-ink"], [n.mx[1], "--b1", "--b1-ink"], [n.mx[0], "--b0", "--b0-ink"]].filter((p) => (p[0] / n.s) * gh >= 1.5);
+        const tot = parts.reduce((a, p) => a + p[0], 0) || 1;
+        const bands = []; let yy = gy;
+        parts.forEach((p, i) => { const hh = (p[0] / tot) * gh; ctx.fillStyle = col(p[1]); ctx.fillRect(gx, yy + (i ? 2 : 0), gw, Math.max(0, hh - (i ? 2 : 0))); bands.push([yy, yy + hh, p[2]]); yy += hh; });
+        inkAt = (ty) => col((bands.find((b) => ty >= b[0] && ty < b[1]) || bands[bands.length - 1] || [0, 0, "--gray-ink"])[2]);
+      } else {
+        ctx.fillStyle = col(fill); ctx.fillRect(gx, gy, gw, gh);
+      }
+      ctx.restore();
+      if (gw > 54 && gh > 20) {
+        ctx.textBaseline = "top";
+        ctx.font = "600 12px system-ui, -apple-system, 'PingFang SC', sans-serif";
+        const label = (n.b === 4 ? "🔒 " : "") + n.n;
+        ctx.fillStyle = inkAt(gy + 10);
+        ctx.fillText(fitText(ctx, label + (n.b === -1 && n.d ? " ›" : ""), gw - 10), gx + 5, gy + 4);
+        if (gh > 36) { ctx.font = "12px system-ui, -apple-system, 'PingFang SC', sans-serif"; ctx.fillStyle = inkAt(gy + 25); ctx.globalAlpha = 0.85; ctx.fillText(fitText(ctx, human(n.s) + (n.p ? L(" · 还在读", " · reading") : ""), gw - 10), gx + 5, gy + 19); ctx.globalAlpha = 1; }
+      }
+      S.rects.push({ x, y, w, h, n, path, leaf: true });
+      return;
+    }
+    // 目录：细边框里放一条标题，下面排子项
+    const head = depth === 0 || h < 58 || w < 72 ? 0 : 17;
+    if (head) {
+      ctx.fillStyle = col("--mixed"); ctx.beginPath(); ctx.roundRect(x + 1, y + 1, w - 2, h - 2, 4); ctx.fill();
+      ctx.fillStyle = ink2; ctx.textBaseline = "top"; ctx.font = "600 11.5px system-ui, -apple-system, 'PingFang SC', sans-serif";
+      ctx.fillText(fitText(ctx, `${n.n}  ${human(n.s)}`, w - 12), x + 6, y + 3);
+      S.rects.push({ x, y, w, h: head + 1, n, path, leaf: false });
+    }
+    const pad = head ? 2 : 0;
+    const rs = squarify(kids, x + pad, y + head + pad, w - 2 * pad, h - head - 2 * pad);
+    for (const r of rs) { const c = r.it.n.other ? r.it.n : compress(r.it.n); draw(c, r.x, r.y, r.w, r.h, depth + 1, c.other ? path : path.concat([c.n])); }
+  };
+  draw(data.node, 0, 0, W, H, 0, []);
+  if (S.hover) { const r = S.hover; ctx.strokeStyle = css("--ink"); ctx.lineWidth = 2; ctx.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2); }
+}
+function renderCrumbs() {
+  const c = $("crumbs"); c.replaceChildren();
+  if (!S.map) return;
+  const cs = S.map.crumbs;
+  cs.forEach((x, i) => {
+    if (i) c.append(el("span", { class: "sep" }, "›"));
+    if (i === cs.length - 1) c.append(el("span", { class: "cur" }, x.n + "  " + human(S.map.node.s)));
+    else c.append(el("button", { onclick: () => loadMap(x.id) }, x.n));
+  });
+  if (cs.length > 1) c.append(el("button", { style: "margin-left:8px", onclick: () => loadMap(cs[cs.length - 2].id) }, L("↑ 上一级", "↑ Up")));
+  if (!(S.summary && S.summary.demo)) c.append(el("button", { style: "margin-left:auto", onclick: () => api(`/api/reveal?node=${S.mapId}`, true) }, L("在访达中显示", "Show in Finder")));
+}
+async function loadMap(id) {
+  try {
+    const d = await api(`/api/tree?id=${id}`);
+    S.mapId = id; S.map = d; S.hover = null; renderCrumbs(); drawMap();
+  } catch (e) { if (id !== 0) await loadMap(0); }
+}
+function hit(ev) {
+  const r = $("map").getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+  for (let i = S.rects.length - 1; i >= 0; i--) { const q = S.rects[i]; if (x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h) return q; }
+  return null;
+}
+function showTip(ev, q) {
+  const tip = $("tip"); if (!q) { tip.style.display = "none"; return; }
+  const n = q.n, it = n.it != null ? S.byId.get(n.it) : null;
+  const base = S.map.path === "/" ? "" : S.map.path;
+  const full = n.other ? `${base}/${q.path.join("/")}` + L("（没单独画出来的小项）", " (small items not drawn separately)") : `${base}/${q.path.join("/")}`.replace(/\/+/g, "/");
+  setKids(tip,
+    el("div", { class: "t1" }, human(n.s)),
+    n.fr != null && n.s - n.fr > n.s / 10 ? el("div", { class: "t3" }, L(`只删它能腾出 ${human(n.fr)}，其余和别处共用磁盘块`, `Deleting only this frees ${human(n.fr)}; the rest shares disk blocks with other files`)) : null,
+    el("div", { class: "t2" }, n.n),
+    el("div", { class: "t3" }, full),
+    n.b >= 0 ? el("div", { class: "t4" }, swatch(n.b), bn(n.b) + (it && n.b <= 3 ? L(`（把握 ${Math.round(it.conf * 100)}%）`, ` (${Math.round(it.conf * 100)}% confident)`) : ""), it && it.what ? " · " + it.what : "")
+      : n.b === -1 ? el("div", { class: "t4 muted" }, mixText(n)) : null,
+    n.p ? el("div", { class: "t3" }, L("这部分还在读，大小会变", "Still being read; the size will change")) : null,
+    (n.f || []).includes("err") ? el("div", { class: "t3" }, L("没权限读，大小没算进来", "No permission to read; size not included")) : null,
+    (n.f || []).includes("stuck") ? el("div", { class: "t3" }, L("打开时卡住，跳过了", "Hung when opened; skipped")) : null,
+    n.d && !n.other ? el("div", { class: "t3" }, L("点一下进去", "Click to open")) : null,
+  );
+  tip.style.display = "block";
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + tw > innerWidth - 8) x = ev.clientX - tw - 14;
+  if (y + th > innerHeight - 8) y = ev.clientY - th - 14;
+  tip.style.left = Math.max(8, x) + "px"; tip.style.top = Math.max(8, y) + "px";
+}
+$("map").addEventListener("mousemove", (ev) => { const q = hit(ev); if (q !== S.hover) { S.hover = q; drawMap(); } showTip(ev, q); });
+$("map").addEventListener("mouseleave", () => { S.hover = null; drawMap(); showTip(null, null); });
+$("map").addEventListener("click", (ev) => {
+  const q = hit(ev); if (!q) return;
+  const n = q.n;
+  if (n.other) { if (n.parent && n.parent.id !== S.mapId) loadMap(n.parent.id); return; }
+  if (n.d && n.nk > 0 && n.id !== S.mapId) { loadMap(n.id); return; }
+  if (n.it != null) focusItem(n.it);
+});
+addEventListener("resize", () => drawMap());
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { drawMap(); mapSub(); });
+// 深色界面里色阶是反过来的：越亮越有把握
+function mapSub() {
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  $("mapsub").textContent = L(`方块越大占得越多，蓝色越${dark ? "亮" : "深"}越有把握能删。点目录进去，点文件定位到下面的列表。`,
+    `Bigger boxes take more space; ${dark ? "brighter" : "darker"} blue means more confidence that it can go. Click a folder to open it, click a file to find it in the list below.`);
+}
+function renderMapLegend() {
+  const lg = $("maplegend"); lg.replaceChildren();
+  for (const b of [0, 1, 2, 3, 4]) lg.append(el("span", null, swatch(b), bn(b) + (b === 4 ? L("（带锁）", " (lock)") : "")));
+  lg.append(el("span", null, el("i", { class: "sw", style: "background:var(--none)" }), L("系统、零散、太小没单独判断的", "System, scattered, or too small to judge separately")));
+  lg.append(el("span", null, L("带 › 的是没展开的目录，按里面各类的占比分段上色", "Folders marked › are not expanded; they are banded by what is inside")));
+}
+
+// ---------------- 列表 ----------------
+const tabsDef = () => [["cand", L("三类候选", "All candidates")], ["0", bn(0)], ["1", bn(1)], ["2", bn(2)], ["ai", L("等模型判断", "Waiting for a model")], ["3", bn(3)], ["6", bn(6)], ["5", bn(5)], ["4", bn(4)], ["all", L("全部", "Everything")]];
+function inTab(it, tab) {
+  if (it.gone) return false; // 已经移走的在“清理记录”里
+  if (tab === "all") return true;
+  if (tab === "cand") return it.bucket <= 2;
+  if (tab === "ai") return it.ai_wanted;
+  return it.bucket === Number(tab);
+}
+function setTab(t) { S.tab = t; S.limit = 200; S.open = null; renderList(); }
+// 一个标签页里的东西全删掉能腾出多少。各分组用服务端算好的数（组内互相共用的部分也算上了）
+function tabFree(k) {
+  const s = S.summary;
+  if (s && k === "cand") return s.free012;
+  if (s && /^[0-6]$/.test(k)) return s.buckets[Number(k)].free;
+  return S.items.filter((it) => inTab(it, k)).reduce((a, b) => a + b.free, 0);
+}
+function filtered() {
+  const q = S.q.trim().toLowerCase();
+  let a = S.items.filter((it) => inTab(it, S.tab) && (!S.cat || it.cat === S.cat) && (!q || it.path.toLowerCase().includes(q) || titleOf(it).toLowerCase().includes(q)));
+  const age = (it) => Math.max(it.used || 0, it.mtime || 0);
+  const key = { score: (it) => it.conf * it.free, free: (it) => it.free, size: (it) => it.size, conf: (it) => it.conf, age: (it) => -age(it), name: (it) => it.path }[S.sort];
+  a.sort((x, y) => { const kx = key(x), ky = key(y); return (kx < ky ? -1 : kx > ky ? 1 : 0) * S.dir || y.free - x.free || y.size - x.size; });
+  return a;
+}
+function renderTabs() {
+  const t = $("tabs"); t.replaceChildren();
+  for (const [k, name] of tabsDef()) {
+    t.append(el("button", { class: "tab", "aria-pressed": String(S.tab === k), onclick: () => setTab(k) }, name, el("small", null, human(tabFree(k)))));
+  }
+  const cats = new Map();
+  for (const it of S.items) if (inTab(it, S.tab)) { const c = cats.get(it.cat) || [it.cat_name || it.cat, 0]; c[1] += it.free; cats.set(it.cat, c); }
+  const sel = $("cat"); sel.replaceChildren(el("option", { value: "" }, L("所有类别", "All categories")));
+  for (const [c, [name, sz]] of [...cats.entries()].sort((a, b) => b[1][1] - a[1][1])) sel.append(el("option", { value: c }, L(`${name}（${human(sz)}）`, `${name} (${human(sz)})`)));
+  sel.value = cats.has(S.cat) ? S.cat : ""; S.cat = sel.value;
+}
+function badge(it) {
+  const b = el("span", { class: "badge" }, swatch(it.bucket), bn(it.bucket));
+  if (it.bucket <= 3) return el("div", null, b, el("div", { style: "margin-top:4px", title: L("删了没损失的把握", "Confidence that deleting loses nothing") }, el("span", { class: "conf" }, el("i", { style: `width:${Math.round(it.conf * 100)}%` })), el("span", { class: "muted", style: "font-size:12px" }, Math.round(it.conf * 100) + "%")));
+  return b;
+}
+function titleOf(it) { return it.ai && it.ai.what && it.ai_used ? it.ai.what : it.what || it.name; }
+function chips(it) {
+  const c = [];
+  if (it.ai_wanted) c.push(L("等模型判断", "waiting for a model"));
+  if (it.ai) c.push(L("模型看过", "model reviewed"));
+  if (it.dup) c.push(L("有重复", "duplicate"));
+  if (it.local) c.push(L("只走本地", "local-only"));
+  if (it.rest) c.push(L("其余内容", "remainder"));
+  if (it.pend) c.push(L("还在读", "reading"));
+  if (it.free < it.size / 2) c.push(L("能腾出的不到一半", "frees less than half"));
+  else if (it.size - it.free > it.size / 10) c.push(L("部分和别处共用", "partly shared"));
+  if (it.lock && it.bucket <= 2 && !it.rest) c.push(L("不能在这里清理", "cannot be cleaned here"));
+  return c.map((x) => el("span", { class: "chip" }, x));
+}
+const restNote = () => L("（除了已单列的部分）", " (excluding parts listed separately)");
+function renderList() {
+  renderTabs();
+  const a = filtered(), tb = $("rows"); tb.replaceChildren();
+  const total = a.reduce((x, y) => x + y.size, 0), free = a.reduce((x, y) => x + y.free, 0);
+  $("listinfo").textContent = L(`${a.length} 条，逐条相加能腾出 ${human(free)}`, `${ni(a.length)}, ${human(free)} if freed one by one`)
+    + (total - free > (100 << 20) ? L(`（账面 ${human(total)}）`, ` (listed ${human(total)})`) : "");
+  for (const it of a.slice(0, S.limit)) {
+    const why = (it.why || []).slice(0, 2).join(L("；", "; "));
+    const ck = el("input", { type: "checkbox", disabled: !!it.lock, title: it.lock || L("勾选后在页面底部确认", "Tick, then confirm in the bar at the bottom"),
+      onchange: (e) => { if (e.target.checked) S.sel.add(it.id); else S.sel.delete(it.id); updateBar(); syncSelAll(a); } });
+    ck.checked = S.sel.has(it.id);
+    const tr = el("tr", { class: "it", id: "it-" + it.id, onclick: () => toggle(it.id) },
+      el("td", { class: "ck", onclick: (e) => e.stopPropagation() }, ck),
+      el("td", null, badge(it)),
+      el("td", null, el("div", { class: "nm" }, titleOf(it)), el("div", { class: "pth" }, it.path + (it.rest ? restNote() : "")), chips(it)),
+      el("td", { class: "num" }, el("b", null, human(it.free))),
+      el("td", { class: "num muted" }, human(it.size)),
+      el("td", null, it.cat_name || it.cat),
+      el("td", { class: "why" }, [it.how || (it.ai && it.ai.regen ? L("能否重新得到：", "Regenerable: ") + it.ai.regen : ""), why].filter(Boolean).join(" · ") || "—"),
+      el("td", { class: "num muted" }, ago(Math.max(it.used || 0, it.mtime || 0))));
+    tb.append(tr);
+    if (S.open === it.id) tb.append(detailRow(it));
+  }
+  $("more").hidden = a.length <= S.limit;
+  syncSelAll(a);
+}
+function syncSelAll(a) {
+  const can = (a || filtered()).filter(cleanable), n = can.filter((it) => S.sel.has(it.id)).length, box = $("selall");
+  box.disabled = can.length === 0; box.checked = can.length > 0 && n === can.length; box.indeterminate = n > 0 && n < can.length;
+}
+$("selall").addEventListener("change", (e) => {
+  for (const it of filtered().filter(cleanable)) { if (e.target.checked) S.sel.add(it.id); else S.sel.delete(it.id); }
+  renderList(); updateBar();
+});
+function detailRow(it) {
+  const box = el("div", null, el("div", { class: "muted" }, L("正在读取…", "Loading…")));
+  api(`/api/item?id=${it.id}`).then((d) => {
+    const i = d.item, dl = el("dl", { class: "dl" });
+    const add = (k, v) => { if (v) dl.append(el("dt", null, k), el("dd", null, v)); };
+    add(L("是什么", "What"), i.what);
+    add(L("怎么处理", "What to do"), i.how);
+    add(L("依据", "Why"), [i.rule ? L("规则：", "Rule: ") + i.rule : "", ...(i.why || [])].filter(Boolean).join(L("；", "; ")));
+    add(L("路径", "Path"), i.path + (i.rest ? restNote() : ""));
+    add(L("占用", "Size"), L(`${human(i.size)}，${i.files} 个文件`, `${human(i.size)}, ${i.files} files`));
+    if (i.size - i.free > (1 << 20)) {
+      const parts = [L(`只删这一条能腾出 ${human(i.free)}。其余的磁盘块和别处共用（克隆或硬链接），删了这里，那边还占着。`,
+        `Deleting only this row frees ${human(i.free)}. The remaining blocks are shared with other files (clones or hard links): delete here and they stay in use there.`)];
+      if (d.regain > (1 << 20)) parts.push(L("这一条内部也有互相克隆的文件，账面重复算了，上面的数已经按一份算。",
+        " Files inside this row are also clones of each other and were counted more than once in its size; the number above counts them once."));
+      const dd = el("dd", null, parts.join(""));
+      if (i.tied > (1 << 20) && (d.with || []).length) {
+        dd.append(el("div", { style: "margin-top:6px" }, L(`其中 ${human(i.tied)} 的另一头在下面这些地方，连它们一起删才腾得出：`,
+          `${human(i.tied)} of it has its other half in the places below; it is freed only when they are deleted too:`)));
+        const ul = el("div", { class: "kids one" });
+        for (const w of d.with) ul.append(el("div", null,
+          el("a", { href: "#", onclick: (e) => { e.preventDefault(); e.stopPropagation(); focusItem(w.id); } }, w.path + (w.rest ? L("（其余内容）", " (remainder)") : "")),
+          el("span", null, `${human(w.bytes)} · ${bn(w.bucket)}`)));
+        dd.append(ul);
+      }
+      dl.append(el("dt", null, L("能腾出", "Frees")), dd);
+    } else add(L("能腾出", "Frees"), L(`${human(i.free)}，和占用一样`, `${human(i.free)}, same as its size`));
+    if (i.lock) add(L("不能清理", "Cannot clean"), i.lock);
+    add(L("时间", "Dates"), [i.mtime ? L(`内容最后改动 ${ago(i.mtime)}`, `content last changed ${ago(i.mtime)}`) : "", i.used ? L(`上次打开 ${ago(i.used)}`, `last opened ${ago(i.used)}`) : "",
+      i.added ? L(`放进来 ${ago(i.added)}`, `added ${ago(i.added)}`) : ""].filter(Boolean).join(L("，", ", ")));
+    add(L("来源", "Source"), [i.from && i.from.length ? L("下载自 ", "downloaded from ") + i.from.join(L("、", ", ")) : "", i.agent ? L("经由 ", "via ") + i.agent : ""].filter(Boolean).join(L("，", ", ")));
+    add(L("所在项目", "Project"), i.project);
+    add(L("重复", "Duplicate"), i.dup ? L("和 " + i.dup + " 相同", "same as " + i.dup) : "");
+    if (i.ai) add(L("模型判断", "Model"), L(`${i.ai.what}。能否重新得到：${i.ai.regen}。风险：${i.ai.risk}。${i.ai.reason}（${i.ai.model}）`,
+      `${i.ai.what}. Regenerable: ${i.ai.regen}. Risk: ${i.ai.risk}. ${i.ai.reason} (${i.ai.model})`));
+    const kids = el("div", { class: "kids" });
+    for (const k of d.kids || []) kids.append(el("div", null, el("span", null, (k.d ? "▸ " : "") + k.n), el("span", null, human(k.s))));
+    if (d.small > 0 && (d.kids || []).length) kids.append(el("div", null, el("span", { class: "muted" }, L("更小的文件合计", "smaller files in total")), el("span", null, human(d.small))));
+    const demo = S.summary && S.summary.demo;
+    const pick = cleanable(it) ? el("button", { class: S.sel.has(it.id) ? "" : "primary", onclick: (e) => { e.stopPropagation(); if (S.sel.has(it.id)) S.sel.delete(it.id); else S.sel.add(it.id); renderList(); updateBar(); } },
+      S.sel.has(it.id) ? L("取消勾选", "Untick") : L("勾选这一条", "Tick this one")) : null;
+    setKids(box, dl, (d.kids || []).length ? el("div", { class: "muted", style: "margin-top:10px;font-size:12.5px" }, L("里面最大的：", "Largest inside:")) : null, (d.kids || []).length ? kids : null,
+      el("div", { class: "row", style: "margin-top:12px" }, pick,
+        demo ? null : el("button", { onclick: (e) => { e.stopPropagation(); api(`/api/reveal?id=${it.id}`, true); } }, L("在访达中显示", "Show in Finder")),
+        el("button", { onclick: (e) => { e.stopPropagation(); loadMap(d.up || 0).then(() => $("mapwrap").scrollIntoView({ behavior: "smooth", block: "center" })); } }, L("在面积图里看", "Show in the map"))));
+  }).catch((e) => box.replaceChildren(el("div", { class: "muted" }, L("读取失败：", "Failed to load: ") + e.message)));
+  return el("tr", { class: "detail" }, el("td", { colspan: "8" }, box));
+}
+function toggle(id) { S.open = S.open === id ? null : id; renderList(); }
+function focusItem(id) {
+  const it = S.byId.get(id); if (!it) return;
+  S.tab = "all"; S.cat = ""; S.q = ""; $("q").value = ""; S.sort = "score"; S.dir = -1;
+  const idx = filtered().findIndex((x) => x.id === id);
+  S.limit = Math.max(200, idx + 20); S.open = id; renderList();
+  const row = $("it-" + id); if (row) row.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+$("cat").addEventListener("change", (e) => { S.cat = e.target.value; S.limit = 200; renderList(); });
+$("q").addEventListener("input", (e) => { S.q = e.target.value; S.limit = 200; renderList(); });
+$("more").addEventListener("click", () => { S.limit += 200; renderList(); });
+for (const th of document.querySelectorAll("th.sort")) th.addEventListener("click", () => {
+  const k = th.dataset.k;
+  if (S.sort === k) S.dir = -S.dir; else { S.sort = k; S.dir = k === "name" ? 1 : -1; }
+  renderList();
+});
+
+// ---------------- 清理 ----------------
+let planTimer = null, planSeq = 0;
+function setBar(n, p) {
+  $("cb-main").textContent = L(`已选 ${n} 条 · 一起删能腾出 ${human(p.free)}`, `${n} selected · frees ${human(p.free)} together`);
+  let sub = p.book - p.free > (100 << 20) ? L(`账面 ${human(p.book)}。`, `Listed size ${human(p.book)}. `) : "";
+  if (p.tied_out > (100 << 20)) sub += L(`另有 ${human(p.tied_out)} 和没选的 ${p.partners} 条共用磁盘块，这次删腾不出。`,
+    `Another ${human(p.tied_out)} shares disk blocks with ${p.partners} unselected item(s) and will not be freed this time. `);
+  $("cb-sub").textContent = sub + L("只移到废纸篓，随时可以撤销。", "Items only go to the Trash; you can undo at any time.");
+}
+function updateBar() {
+  for (const id of [...S.sel]) { const it = S.byId.get(id); if (!it || !cleanable(it)) S.sel.delete(id); }
+  const n = S.sel.size;
+  $("cleanbar").hidden = n === 0;
+  $("cb-go").disabled = S.busy;
+  $("cb-go").textContent = S.busy ? L("正在移…", "Moving…") : L("移到废纸篓", "Move to Trash");
+  if (!n) return;
+  const its = [...S.sel].map((i) => S.byId.get(i));
+  // 先按逐条相加显示，服务端算好“一起删”的数再换上
+  setBar(n, { free: its.reduce((a, b) => a + b.free, 0), book: its.reduce((a, b) => a + b.size, 0), tied_out: 0, partners: 0 });
+  clearTimeout(planTimer);
+  planTimer = setTimeout(async () => {
+    const seq = ++planSeq, ids = [...S.sel];
+    try { const p = await api(`/api/clean/plan?gen=${S.gen}&ids=${ids.join(",")}`); if (seq === planSeq && p.ok && S.sel.size === ids.length) setBar(p.count, p); } catch (e) { /* 下次再算 */ }
+  }, 120);
+}
+$("cb-clear").addEventListener("click", () => { S.sel.clear(); renderList(); updateBar(); });
+$("cb-go").addEventListener("click", async () => {
+  const ids = [...S.sel]; if (!ids.length || S.busy) return;
+  S.busy = true; updateBar();
+  try {
+    const r = await api(`/api/clean?gen=${S.gen}&ids=${ids.join(",")}`, true);
+    if (!r.ok) S.cleanMsg = { text: r.error };
+    else {
+      S.sel.clear();
+      S.cleanMsg = r.moved === 0 ? { text: L("一条也没移走：", "Nothing was moved:"), skipped: r.batch.skipped } : null;
+    }
+  } catch (e) { S.cleanMsg = { text: String(e.message || e) }; }
+  S.busy = false;
+  await refreshAfterAction();
+  $("cleancard").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+async function refreshAfterAction() {
+  await poll();
+  try { S.hist = await api("/api/clean/history"); } catch (e) { /* 留着旧的 */ }
+  renderClean(); renderList(); updateBar();
+}
+async function undoBatch(id, entry) {
+  if (S.busy) return; S.busy = true; renderClean();
+  try {
+    const r = await api(`/api/clean/undo?batch=${encodeURIComponent(id)}` + (entry != null ? `&entry=${entry}` : ""), true);
+    S.cleanMsg = !r.ok ? { text: r.error } : (r.problems || []).length ? { text: L("有几条没放回：", "Some items could not be put back:"), skipped: r.problems } : null;
+  } catch (e) { S.cleanMsg = { text: String(e.message || e) }; }
+  S.busy = false; await refreshAfterAction();
+}
+let purgeArmed = null;
+async function purgeBatch(id) {
+  if (S.busy) return;
+  // 彻底删除不能撤销：要连点两次，第二次才动手
+  if (purgeArmed !== id) { purgeArmed = id; renderClean(); setTimeout(() => { if (purgeArmed === id) { purgeArmed = null; renderClean(); } }, 5000); return; }
+  purgeArmed = null; S.busy = true; S.purging = id; renderClean();
+  try {
+    const r = await api(`/api/clean/purge?batch=${encodeURIComponent(id)}`, true);
+    S.cleanMsg = !r.ok ? { text: r.error } : (r.problems || []).length ? { text: L("有几条没删掉：", "Some items could not be deleted:"), skipped: r.problems } : null;
+  } catch (e) { S.cleanMsg = { text: String(e.message || e) }; }
+  S.busy = false; S.purging = null; await refreshAfterAction();
+}
+function statusName(st) {
+  return { trashed: L("在废纸篓里", "in the Trash"), restored: L("已放回", "put back"), purged: L("已彻底删除", "deleted for good"), emptied: L("已不在废纸篓里", "no longer in the Trash") }[st] || st;
+}
+function skipList(list) {
+  const box = el("div", { style: "margin-top:6px" });
+  for (const k of list || []) box.append(el("div", { class: "ent" }, el("span", { class: "pth" }, k.display), el("span", { class: "sz" }, k.size ? human(k.size) : ""), el("span"), el("span"), el("div", { class: "note" }, k.reason)));
+  return box;
+}
+function meter(b) {
+  const exp = b.expected, got = Math.max(0, b.freed), max = Math.max(exp, got, 1);
+  const row = (label, v, cls) => el("div", { class: "mrow" }, el("span", { class: "ml" }, label), el("span", { class: "mb" }, el("i", { class: cls, style: `width:${(100 * v / max).toFixed(1)}%` })), el("b", { class: "mv" }, human(v)));
+  const gap = exp - b.freed, big = Math.max(exp * 0.1, 200 << 20);
+  let note = "";
+  if (gap > big) note = b.snapshots > 0
+    ? L(`少了 ${human(gap)}：这台机器上有 ${b.snapshots} 个本地快照（时间机器），被删文件的磁盘块还被快照占着，快照过期后才真正腾出，通常在一天内。`,
+      `${human(gap)} short: this Mac has ${b.snapshots} local snapshot(s) (Time Machine) that still hold the deleted blocks; the space comes back when they expire, usually within a day.`)
+    : L(`少了 ${human(gap)}，可能是同时有别的程序在写盘，或者系统还在后台回收。`, `${human(gap)} short, possibly because other programs wrote to the disk meanwhile or the system is still reclaiming in the background.`);
+  else if (-gap > big) note = L("比预计多，多半是同时有别的东西也被删了，或者之前找不齐共用关系的文件这次一起腾出来了。", "More than predicted, probably because something else was deleted meanwhile or files whose sharing could not be traced were freed too.");
+  return el("div", { class: "meter" },
+    el("div", { class: "bs" }, L(`已彻底删除 ${b.n_purged} 条，下面是预计和实测：`, `${b.n_purged} deleted for good. Predicted vs. measured:`)),
+    row(L("预计腾出", "Predicted"), exp, "p"), row(L("实测腾出", "Measured"), got, "a"), note ? el("div", { class: "sub", style: "margin-top:6px" }, note) : null);
+}
+function batchView(b) {
+  const n = b.entries.length, kids = [];
+  kids.push(el("div", null, el("b", null, clock(b.created_at)), " · ", L(`移到废纸篓 ${n} 条，账面 ${human(b.book)}，预计能腾出 ${human(b.predicted)}`, `${n} moved to the Trash, listed ${human(b.book)}, predicted to free ${human(b.predicted)}`)));
+  if (b.n_trashed > 0) {
+    kids.push(el("div", { class: "bs" }, L(`${b.n_trashed} 条还在废纸篓里。空间还没腾出来：废纸篓里的东西照样占地方。确认没问题后彻底删除，预计腾出 ${human(b.pending_free)}。`,
+      `${b.n_trashed} still in the Trash. Nothing is freed yet: items in the Trash still take space. Once you are sure, delete them for good to free about ${human(b.pending_free)}.`)));
+    const armed = purgeArmed === b.id, purging = S.purging === b.id;
+    kids.push(el("div", { class: "row", style: "margin-top:8px" },
+      el("button", { disabled: S.busy, onclick: () => undoBatch(b.id) }, L("撤销，全部放回原处", "Undo: put everything back")),
+      el("button", { class: armed ? "danger" : "", disabled: S.busy && !armed, onclick: () => purgeBatch(b.id) },
+        purging ? L("正在删除并实测…", "Deleting and measuring…") : armed ? L("再点一次确认：彻底删除后不能撤销", "Click again to confirm: this cannot be undone") : L("彻底删除，腾出空间", "Delete for good and free the space"))));
+  }
+  if (b.purged_at > 0) kids.push(meter(b));
+  if (b.n_restored > 0) kids.push(el("div", { class: "bs muted" }, b.n_restored === n ? L("已全部放回原处。", "Everything was put back.") : L(`${b.n_restored} 条已放回原处。`, `${b.n_restored} put back.`)));
+  if (b.n_emptied > 0) kids.push(el("div", { class: "bs muted" }, L(`${b.n_emptied} 条已不在废纸篓里（废纸篓被清倒过），空间已经腾出，放不回来了。`, `${b.n_emptied} no longer in the Trash (it was emptied); the space is freed and they cannot be put back.`)));
+  if ((b.skipped || []).length) kids.push(el("details", { open: b.skipped.length <= 4 }, el("summary", null, L(`跳过了 ${b.skipped.length} 条（没动）`, `${b.skipped.length} skipped (left untouched)`)), skipList(b.skipped)));
+  const list = el("div", { style: "margin-top:6px" });
+  b.entries.forEach((e, k) => list.append(el("div", { class: "ent" },
+    el("span", { class: "pth" }, e.display), el("span", { class: "sz" }, human(e.size)), el("span", { class: "chip" }, statusName(e.status)),
+    e.status === "trashed" ? el("button", { class: "link", disabled: S.busy, onclick: () => undoBatch(b.id, k) }, L("放回", "Put back")) : el("span"),
+    e.note ? el("div", { class: "note" }, e.note) : null)));
+  kids.push(el("details", null, el("summary", null, L(`明细（${n} 条）`, `Details (${n})`)), list));
+  return el("div", { class: "batch" }, kids);
+}
+function renderClean() {
+  const bs = (S.hist && S.hist.batches) || [], box = $("cleanbody");
+  $("cleancard").hidden = !bs.length && !S.cleanMsg;
+  box.replaceChildren();
+  if (S.cleanMsg) box.append(el("div", { class: "banner", style: "margin:0 0 12px" }, S.cleanMsg.text, S.cleanMsg.skipped ? skipList(S.cleanMsg.skipped) : null));
+  const shown = S.histAll ? bs : bs.slice(0, 3);
+  // 展开着的明细，重画以后还让它展开
+  for (const b of shown) box.append(batchView(b));
+  if (bs.length > shown.length) box.append(el("button", { class: "link", onclick: () => { S.histAll = true; renderClean(); } }, L(`更早的 ${bs.length - shown.length} 批`, `${bs.length - shown.length} earlier`)));
+}
+
+// ---------------- 重复文件 ----------------
+async function renderDups() {
+  const s = S.summary; if (!s) return;
+  $("dupinfo").textContent = s.dups.groups ? L(`${s.dups.groups} 组，每组只留一份能省 ${human(s.dups.save)}`, `${s.dups.groups} groups; keeping one copy of each would save ${human(s.dups.save)}`)
+    : L("（50 MB 以上的文件里还没发现，或者还在比对）", "(none found among files over 50 MB yet, or still comparing)");
+  if (!$("dupbox").open) return;
+  const d = await api("/api/dups"), box = $("dups"); box.replaceChildren();
+  for (const g of d.groups) box.append(el("div", { class: "dup" },
+    el("div", null, el("b", null, human(g.size)), L(` × ${g.paths.length} 份，多占 ${human(g.save)}`, ` × ${g.paths.length} copies, ${human(g.save)} extra`),
+      g.verified ? "" : el("span", { class: "chip", style: "margin-left:8px" }, L("只比了大小和头中尾三段", "compared by size and three samples only")),
+      g.clones > 1 ? el("span", { class: "chip", style: "margin-left:8px" }, L(`其中 ${g.clones} 份可能是系统做的克隆，本来就不多占空间`, `${g.clones} of them may be clones made by the system, which take no extra space`)) : ""),
+    g.paths.map((p) => el("div", { class: "pth" }, p))));
+  if (!d.groups.length) box.append(el("div", { class: "muted" }, L("没有发现。", "None found.")));
+}
+$("dupbox").addEventListener("toggle", renderDups);
+
+// ---------------- 模型 ----------------
+let aiQuote = null;
+function renderAI(st) {
+  const box = $("aibody"), s = S.summary; if (!s) return;
+  const run = st && st.ai;
+  const kids = [];
+  if (run && run.running) kids.push(el("div", { class: "banner" }, L(`正在问模型：${run.done} / ${run.total} 条`, `Asking the model: ${run.done} / ${run.total}`)));
+  if (run && run.error) kids.push(el("div", { class: "banner" }, L("上次没跑完：", "The last run did not finish: ") + run.error));
+  if (s.demo) {
+    kids.push(el("div", { class: "muted" }, L(`演示数据里有 ${s.ai.count} 条、合计 ${human(s.ai.size)} 是规则认不出来的。演示模式不连任何模型。`, `The demo data has ${ni(s.ai.count)} (${human(s.ai.size)}) the rules cannot identify. Demo mode never contacts a model.`)));
+  } else if (!aiQuote) {
+    kids.push(el("div", { class: "row" },
+      el("span", null, L(`现在有 ${s.ai.count} 条、合计 ${human(s.ai.size)} 是规则认不出来的。`, `${ni(s.ai.count)} (${human(s.ai.size)}) are not recognised by the rules.`)),
+      el("button", { onclick: loadQuote }, L("算一下要花多少", "Get a quote"))));
+  } else {
+    const q = aiQuote;
+    const where = q.local_endpoint ? L("本机的模型服务，数据不出这台电脑", "a model server on this machine; nothing leaves the computer") : L("云端", "cloud");
+    const dl = el("dl", { class: "dl" });
+    const add = (k, v) => dl.append(el("dt", null, k), el("dd", null, v));
+    add(L("发给谁", "Sent to"), L(`${q.model}（${q.base_url}，${where}）`, `${q.model} (${q.base_url}, ${where})`));
+    add(L("发多少", "How much"), L(`${q.count} 条，合计 ${human(q.size)}`, `${ni(q.count)}, ${human(q.size)} in total`)
+      + (q.wanted_total > q.count ? L(`（按能腾出的空间取前 ${q.max_items} 条，还有 ${q.wanted_total - q.count} 条没算）`, ` (top ${q.max_items} by space freed; ${q.wanted_total - q.count} more not included)`) : ""));
+    add(L("发什么", "What is sent"), L("每条的路径（个人目录写成 ~）、大小、日期、下载来源的域名、文件类型；目录带里面最大的十几项的名字和大小、前十几个文件名、README 开头 240 个字符；日志和表格这类纯文本带开头 300 个字符；压缩包带里面前 20 个文件名。不发文件本身。",
+      "Per item: path (home folder written as ~), size, dates, the domain it was downloaded from, file type. Folders add the names and sizes of their dozen largest children, the first dozen file names and the first 240 characters of the README; plain text such as logs and tables adds its first 300 characters; archives add their first 20 file names. File contents themselves are not sent."));
+    add(L("不发的", "Held back"), L(`${q.held_back.count} 条、${human(q.held_back.size)} 标了“只走本地”（微信、飞书、邮件、照片、浏览器数据、local-only.txt 里的目录）`,
+      `${ni(q.held_back.count)} (${human(q.held_back.size)}) are marked local-only (chat apps, mail, photos, browser data, folders in local-only.txt)`)
+      + (q.local_endpoint ? L("——接口在本机，这些也一起判断", "; the endpoint is local, so they are judged too") : L("，不会出现在请求里", " and never appear in a request"))
+      + L("；保护名单里的目录不参与。", ". Folders on the protect list are never included."));
+    add(L("预计费用", "Estimated cost"), q.local_endpoint ? L("本机模型，不花钱", "Local model, free")
+      : L(`约 ${q.in_tokens} 输入 token、${q.out_tokens} 输出 token，$${q.usd}（约 ¥${q.cny}）。按查到的较贵一档价格算，是上限；单价在 config/ai.json 里可改。`,
+        `About ${q.in_tokens} input and ${q.out_tokens} output tokens, $${q.usd}. Priced at the more expensive published tier, so this is an upper bound; unit prices can be changed in config/ai.json.`));
+    add(L("密钥", "API key"), q.key_set ? L("已就绪", "Ready") : L(`还没有。在启动 diskwise 的终端里先 export ${q.key_env}=你的密钥，再重新启动；或把密钥写进 config/ai.key。`,
+      `Not set. Run export ${q.key_env}=your-key in the terminal before starting diskwise, or put the key in config/ai.key.`));
+    kids.push(dl, el("div", { class: "row", style: "margin-top:12px" },
+      el("button", { class: "primary", disabled: !q.key_set || q.count === 0 || (run && run.running), onclick: async () => { const r = await api("/api/ai/run", true); if (!r.ok) alert(r.error); poll(); } },
+        q.local_endpoint ? L("开始判断", "Start") : L(`发给 ${q.model} 判断`, `Send to ${q.model}`)),
+      el("button", { onclick: showPreview }, L("看看具体会发出去什么", "Show exactly what would be sent")),
+      el("button", { onclick: loadQuote }, L("重新算", "Recalculate"))), el("div", { id: "aipreview" }));
+  }
+  box.replaceChildren(...kids);
+}
+async function loadQuote() { $("aibody").replaceChildren(el("div", { class: "muted" }, L("正在整理要发的内容…", "Preparing what would be sent…"))); aiQuote = await api("/api/ai/quote"); renderAI(lastStatus); }
+async function showPreview() {
+  const p = await api("/api/ai/preview");
+  $("aipreview").replaceChildren(el("div", { class: "muted", style: "margin:10px 0 6px" }, L(`共 ${p.total} 条，下面是前 ${p.sample.length} 条原样：`, `${ni(p.total)}; the first ${p.sample.length} exactly as sent:`)),
+    el("pre", null, JSON.stringify(p.sample, null, 2)), el("div", { class: "muted", style: "margin:10px 0 6px" }, L("给模型的说明：", "Instructions to the model:")), el("pre", null, p.system));
+}
+
+// ---------------- 刷新 ----------------
+let lastStatus = null, loading = false;
+function renderAll() {
+  applyStatic(); renderOverview(); renderList(); renderClean(); renderDups(); renderAI(lastStatus); renderCrumbs(); drawMap(); renderMapLegend(); updateBar();
+}
+async function reload() {
+  if (loading) return; loading = true;
+  try {
+    const [s, it, h] = await Promise.all([api("/api/summary"), api("/api/items"), api("/api/clean/history")]);
+    if (s.error) return;
+    // 条目编号换了一批：之前勾的不能再用
+    if (s.gen !== S.gen) { S.sel.clear(); S.open = null; S.gen = s.gen; aiQuote = null; }
+    S.summary = s; S.items = it.items; S.byId = new Map(it.items.map((x) => [x.id, x])); S.hist = h;
+    if (s.lang && s.lang !== LANG) LANG = s.lang;
+    await loadMap(S.mapId);
+    renderAll();
+  } finally { loading = false; }
+}
+async function poll() {
+  try {
+    const st = await api("/api/status"); lastStatus = st;
+    if (st.lang && st.lang !== LANG) { LANG = st.lang; renderAll(); }
+    let msg = st.stage || "";
+    if (st.scanning && st.scan) {
+      const p = st.scan;
+      msg = L(`正在扫描：${cnt(p.files)}个文件，${human(p.bytes)}`, `Scanning: ${cnt(p.files)} files, ${human(p.bytes)}`)
+        + (p.fast_ms ? L(`。大部分已在 ${(p.fast_ms / 1000).toFixed(0)} 秒内读完；受系统保护的应用数据还剩 ${p.slow_left} 个目录在读（macOS 对这部分每个目录都要查一次权限，第一次要几分钟，以后只读变过的）`,
+          `. Most was read in ${(p.fast_ms / 1000).toFixed(0)} s; ${p.slow_left} protected app-data folders are still being read (macOS checks permission for each one; the first time takes a few minutes, later only changed ones are re-read)`) : "");
+    } else if (st.dup && st.dup.stage === 2 && st.dup.total) {
+      msg = L(`正在比对内容相同的大文件：${human(st.dup.done)} / ${human(st.dup.total)}`, `Comparing large files with identical content: ${human(st.dup.done)} / ${human(st.dup.total)}`);
+    }
+    $("stage").textContent = msg;
+    $("btn-rescan").disabled = st.scanning || st.demo;
+    if (st.ready && st.version !== S.version) { S.version = st.version; await reload(); }
+    else if (st.ai && (st.ai.running || st.ai.error)) renderAI(st);
+    if (!st.ready) $("scaninfo").textContent = st.scanning ? L("第一次扫描，稍等…", "First scan, please wait…") : L("正在读取上次的扫描结果…", "Loading the last scan…");
+  } catch (e) { $("stage").textContent = L("连不上 diskwise 服务（是不是关掉了？）", "Cannot reach the diskwise service (was it closed?)"); }
+}
+$("btn-rescan").addEventListener("click", async () => { await api("/api/rescan", true); poll(); });
+$("btn-rejudge").addEventListener("click", async () => { await api("/api/rejudge", true); poll(); });
+$("btn-lang").addEventListener("click", async () => { await api("/api/lang?l=" + (ZH() ? "en" : "zh"), true); poll(); });
+applyStatic(); poll(); setInterval(poll, 1500);
+</script>
+</body>
+</html>
