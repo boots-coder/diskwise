@@ -288,9 +288,9 @@ function mixText(n) {
 const ni = (n) => (n === 1 ? "1 item" : n + " items");
 function human(b) {
   const u = ["B", "KB", "MB", "GB", "TB"]; let v = b, i = 0;
-  while (v >= 1000 && i < 4) { v /= 1000; i++; }
+  while (v >= 999.5 && i < 4) { v /= 1000; i++; }
   if (i === 0) return b + " B";
-  return (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)) + " " + u[i];
+  return (v >= 99.95 ? v.toFixed(0) : v >= 9.995 ? v.toFixed(1) : v.toFixed(2)) + " " + u[i];
 }
 function ago(t) {
   if (!t || t <= 0) return "—";

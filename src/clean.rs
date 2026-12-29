@@ -1253,3 +1253,196 @@ pub fn cli_undo(data_dir: &str, which: &str) -> bool {
     println!("{}", trf!("批次 {}：放回 {} 条，{} 条没放回。", "Batch {}: {} put back, {} not.", b.id, ok, bad));
     bad == 0
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    /// 每个测试一个临时目录，用完删掉
+    struct Tmp(PathBuf);
+    impl Tmp {
+        fn new(tag: &str) -> Tmp {
+            let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+            let d = std::env::temp_dir().join(format!("diskwise-unit-{}-{}-{}", tag, std::process::id(), t));
+            std::fs::create_dir_all(&d).unwrap();
+            Tmp(d.canonicalize().unwrap())
+        }
+        fn path(&self, rel: &str) -> String {
+            self.0.join(rel).to_string_lossy().into_owned()
+        }
+    }
+    impl Drop for Tmp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn entry(original: &str, trash: &str) -> Entry {
+        let md = std::fs::symlink_metadata(trash).unwrap();
+        Entry { original: original.into(), display: original.into(), trash: trash.into(), is_dir: md.is_dir(), ino: md.ino(), dev: md.dev(), status: ST_TRASHED.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn alt_name_keeps_the_extension() {
+        assert_eq!(alt_name("installer.dmg", 2, "", false), "installer 2.dmg");
+        assert_eq!(alt_name("archive.tar.gz", 3, "", false), "archive.tar 3.gz");
+        assert_eq!(alt_name("node_modules", 2, "", true), "node_modules 2");
+        // 目录名里的点不是扩展名；以点开头的文件整个名字都是主干
+        assert_eq!(alt_name("App.photoslibrary", 2, "", true), "App.photoslibrary 2");
+        assert_eq!(alt_name(".zshrc", 2, "", false), ".zshrc 2");
+        assert_eq!(alt_name("a.dmg", 1, " (restored)", false), "a (restored) 1.dmg");
+    }
+
+    #[test]
+    fn overlaps_is_true_in_both_directions() {
+        assert!(overlaps("/Users/alex/.ssh", "/Users/alex/.ssh/id_ed25519"));
+        assert!(overlaps("/Users/alex/.ssh/id_ed25519", "/Users/alex/.ssh"));
+        assert!(!overlaps("/Users/alex/.ssh2", "/Users/alex/.ssh"));
+    }
+
+    #[test]
+    fn strip_data_removes_only_the_data_volume_prefix() {
+        assert_eq!(strip_data("/System/Volumes/Data/Users/alex"), "/Users/alex");
+        assert_eq!(strip_data("/Users/alex"), "/Users/alex");
+        assert_eq!(strip_data("/System/Volumes/Database"), "/System/Volumes/Database");
+    }
+
+    #[test]
+    fn predicted_adds_shared_blocks_only_when_all_partners_are_picked() {
+        let e = |free: u64, status: &str| Entry { free, status: status.into(), ..Default::default() };
+        let b = Batch { entries: vec![e(10, ST_TRASHED), e(0, ST_TRASHED), e(5, ST_RESTORED)], ties: vec![(vec![0, 1], 100), (vec![1, 2], 40)], ..Default::default() };
+        assert_eq!(b.predicted(|_| true), 10 + 0 + 5 + 100 + 40);
+        // 第三条放回去了：它和第二条共用的 40 腾不出来
+        assert_eq!(b.predicted(|e| e.status == ST_TRASHED), 10 + 100);
+        assert_eq!(b.predicted(|e| e.free == 10), 10);
+    }
+
+    #[test]
+    fn journal_survives_a_write_and_read() {
+        let t = Tmp::new("journal");
+        let mut b = Batch { id: "20260101-120000".into(), created_at: 1_767_268_800, expected: 7, freed: -3, snapshots: 2, purged_at: 9, ..Default::default() };
+        b.entries.push(Entry { original: "/a/b".into(), display: "/a/b".into(), trash: "/t/b".into(), is_dir: true, size: 5, free: 4, files: 3, ino: 2, dev: 1, bucket: 0, cat: "缓存".into(), what: "w".into(), status: ST_TRASHED.into(), note: "n".into() });
+        b.ties.push((vec![0], 11));
+        b.skipped.push(Skip { display: "/x".into(), size: 1, reason: "r".into() });
+        save(&t.path(""), &b).unwrap();
+        let back = load_all(&t.path(""));
+        assert_eq!(back.len(), 1);
+        assert_eq!(back[0].to_json(), b.to_json());
+    }
+
+    #[test]
+    fn rename_never_overwrites() {
+        let t = Tmp::new("rename");
+        std::fs::write(t.path("a"), b"new").unwrap();
+        std::fs::write(t.path("b"), b"old").unwrap();
+        assert_eq!(rename_excl(&t.path("a"), &t.path("b")), Err(libc::EEXIST));
+        assert_eq!(std::fs::read(t.path("b")).unwrap(), b"old");
+        assert_eq!(rename_excl(&t.path("a"), &t.path("c")), Ok(()));
+        assert_eq!(std::fs::read(t.path("c")).unwrap(), b"new");
+    }
+
+    #[test]
+    fn restore_puts_the_same_file_back() {
+        let t = Tmp::new("restore");
+        std::fs::create_dir_all(t.path("trash")).unwrap();
+        std::fs::write(t.path("trash/f.bin"), b"data").unwrap();
+        // 原来所在的目录已经不在了，放回时要重新建出来
+        let mut en = entry(&t.path("home/Downloads/f.bin"), &t.path("trash/f.bin"));
+        assert_eq!(restore_one(&mut en), Ok(()));
+        assert_eq!(en.status, ST_RESTORED);
+        assert_eq!(std::fs::read(t.path("home/Downloads/f.bin")).unwrap(), b"data");
+        assert!(std::fs::symlink_metadata(t.path("trash/f.bin")).is_err());
+    }
+
+    #[test]
+    fn restore_goes_next_to_a_newer_item_of_the_same_name() {
+        let t = Tmp::new("restore-taken");
+        std::fs::create_dir_all(t.path("trash")).unwrap();
+        std::fs::create_dir_all(t.path("home")).unwrap();
+        std::fs::write(t.path("trash/f.bin"), b"old").unwrap();
+        std::fs::write(t.path("home/f.bin"), b"new").unwrap();
+        let mut en = entry(&t.path("home/f.bin"), &t.path("trash/f.bin"));
+        assert_eq!(restore_one(&mut en), Ok(()));
+        // 新的那个原样留着，放回来的在旁边
+        assert_eq!(std::fs::read(t.path("home/f.bin")).unwrap(), b"new");
+        assert_eq!(std::fs::read(t.path("home/f (restored) 1.bin")).unwrap(), b"old");
+        assert!(!en.note.is_empty());
+    }
+
+    #[test]
+    fn restore_refuses_a_different_item_with_the_same_name() {
+        let t = Tmp::new("restore-other");
+        std::fs::create_dir_all(t.path("trash")).unwrap();
+        std::fs::write(t.path("trash/f.bin"), b"mine").unwrap();
+        let mut en = entry(&t.path("home/f.bin"), &t.path("trash/f.bin"));
+        // 废纸篓里那个被换成了别的同名文件
+        std::fs::remove_file(t.path("trash/f.bin")).unwrap();
+        std::fs::write(t.path("trash/keep-me"), b"x").unwrap();
+        std::fs::write(t.path("trash/f.bin"), b"someone else's").unwrap();
+        en.ino = std::fs::symlink_metadata(t.path("trash/keep-me")).unwrap().ino();
+        assert!(restore_one(&mut en).is_err());
+        assert_eq!(en.status, ST_EMPTIED);
+        assert_eq!(std::fs::read(t.path("trash/f.bin")).unwrap(), b"someone else's");
+        assert!(std::fs::symlink_metadata(t.path("home/f.bin")).is_err());
+    }
+
+    #[test]
+    fn purge_deletes_only_what_diskwise_moved_into_the_trash() {
+        let t = Tmp::new("purge");
+        let trash = t.path("trash");
+        std::fs::create_dir_all(t.path("trash/cache/deep")).unwrap();
+        std::fs::write(t.path("trash/cache/deep/blob"), b"x").unwrap();
+        std::fs::write(t.path("trash/users-own.txt"), b"not ours").unwrap();
+        std::fs::create_dir_all(t.path("elsewhere")).unwrap();
+        std::fs::write(t.path("elsewhere/precious"), b"keep").unwrap();
+
+        // 正常情况：整个目录删掉
+        let mut ok = entry("/orig/cache", &t.path("trash/cache"));
+        assert_eq!(purge_one(&mut ok, &trash), Ok(()));
+        assert_eq!(ok.status, ST_PURGED);
+        assert!(std::fs::symlink_metadata(t.path("trash/cache")).is_err());
+
+        // 清单里的位置不在废纸篓里：不动
+        let mut outside = entry("/orig/precious", &t.path("elsewhere/precious"));
+        assert!(purge_one(&mut outside, &trash).is_err());
+        assert_eq!(outside.status, ST_TRASHED);
+        assert_eq!(std::fs::read(t.path("elsewhere/precious")).unwrap(), b"keep");
+
+        // 想用 .. 绕出去：不动
+        let mut dotdot = entry("/orig/precious", &t.path("elsewhere/precious"));
+        dotdot.trash = format!("{}/../elsewhere/precious", trash);
+        assert!(purge_one(&mut dotdot, &trash).is_err());
+        assert_eq!(std::fs::read(t.path("elsewhere/precious")).unwrap(), b"keep");
+
+        // 同名但不是当初移进去的那个：不动
+        let mut other = entry("/orig/users-own.txt", &t.path("trash/users-own.txt"));
+        other.ino += 1;
+        assert!(purge_one(&mut other, &trash).is_err());
+        assert_eq!(other.status, ST_EMPTIED);
+        assert_eq!(std::fs::read(t.path("trash/users-own.txt")).unwrap(), b"not ours");
+
+        // 已经不在了：只改状态
+        let mut gone = entry("/orig/users-own.txt", &t.path("trash/users-own.txt"));
+        gone.trash = t.path("trash/never-existed");
+        assert!(purge_one(&mut gone, &trash).is_err());
+        assert_eq!(gone.status, ST_EMPTIED);
+    }
+
+    #[test]
+    fn purge_can_delete_a_read_only_folder() {
+        let t = Tmp::new("purge-ro");
+        let trash = t.path("trash");
+        std::fs::create_dir_all(t.path("trash/mod/pkg")).unwrap();
+        std::fs::write(t.path("trash/mod/pkg/file.go"), b"x").unwrap();
+        // 像 Go 的模块缓存那样：目录只读
+        for d in ["trash/mod/pkg", "trash/mod"] {
+            let mut p = std::fs::metadata(t.path(d)).unwrap().permissions();
+            std::os::unix::fs::PermissionsExt::set_mode(&mut p, 0o555);
+            std::fs::set_permissions(t.path(d), p).unwrap();
+        }
+        let mut en = entry("/orig/mod", &t.path("trash/mod"));
+        assert_eq!(purge_one(&mut en, &trash), Ok(()));
+        assert!(std::fs::symlink_metadata(t.path("trash/mod")).is_err());
+    }
+}

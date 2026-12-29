@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show the toolchain
+        run: |
+          sw_vers
+          uname -m
+          rustc --version
+          cargo --version
+
+      - name: Build
+        run: cargo build --release --locked
+
+      # Unit tests plus end-to-end tests. The end-to-end tests build a made-up
+      # home folder in a temp directory and run the real binary against it:
+      # scan, clean, undo and delete for good.
+      - name: Test
+        run: cargo test --locked
+
+      - name: Run the demo report
+        run: |
+          ./target/release/diskwise demo --report --top 8 --lang en
+          ./target/release/diskwise demo --report --json --top 3 | python3 -m json.tool > /dev/null
+
+      - name: Check that the recorder scripts parse
+        run: |
+          for f in tools/demo-gif/*.mjs; do node --check "$f"; done
+
+  intel:
+    name: Build for Intel Macs
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the Intel target
+        run: rustup target add x86_64-apple-darwin
+      - name: Build
+        run: cargo build --release --locked --target x86_64-apple-darwin

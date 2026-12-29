@@ -634,3 +634,37 @@ pub fn score(it: &mut Item, now: i64) {
     it.ai_wanted = v.ai() && !it.local && !it.rest && it.ai.is_none() && it.size >= ITEM_MIN;
     it.reasons = why;
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn under_matches_whole_path_components_only() {
+        assert!(under("/a/b", "/a"));
+        assert!(under("/a", "/a"));
+        assert!(under("/a/b/c", "/a/b"));
+        // 名字只是开头相同的不算在里面
+        assert!(!under("/ab", "/a"));
+        assert!(!under("/a", "/a/b"));
+        assert!(!under("/Users/alex/Documents-old", "/Users/alex/Documents"));
+    }
+
+    #[test]
+    fn protect_list_lines_expand_home_and_skip_comments() {
+        let home = "/Users/alex";
+        assert_eq!(expand("~/Documents/thesis", home).as_deref(), Some("/Users/alex/Documents/thesis"));
+        assert_eq!(expand("  ~/keep/  ", home).as_deref(), Some("/Users/alex/keep"));
+        assert_eq!(expand("~", home).as_deref(), Some("/Users/alex"));
+        assert_eq!(expand("/Volumes/Work/", home).as_deref(), Some("/Volumes/Work"));
+        assert_eq!(expand("# a comment", home), None);
+        assert_eq!(expand("   ", home), None);
+    }
+
+    #[test]
+    fn bucket_names_cover_every_bucket() {
+        for b in 0..7 {
+            assert!(!bucket_name(b).is_empty());
+        }
+    }
+}

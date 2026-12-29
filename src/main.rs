@@ -288,7 +288,11 @@ fn print_report(t: &tree::Tree, items: &[classify::Item], cross: &[reclaim::Cros
     }
     let ai_n = items.iter().filter(|i| i.ai_wanted).count();
     let ai_s: u64 = items.iter().filter(|i| i.ai_wanted).map(|i| i.size).sum();
-    println!("  {}", trf!("其中规则说不准、等模型判断的：{} 条，{}", "Of these, {} items ({}) are unclear to the rules and waiting for a model", ai_n, util::human(ai_s)));
+    if ai_n == 1 {
+        println!("  {}", trf!("其中规则说不准、等模型判断的：1 条，{}", "Of these, 1 item ({}) is unclear to the rules and waiting for a model", util::human(ai_s)));
+    } else {
+        println!("  {}", trf!("其中规则说不准、等模型判断的：{} 条，{}", "Of these, {} items ({}) are unclear to the rules and waiting for a model", ai_n, util::human(ai_s)));
+    }
     println!();
     let by_size = std::env::args().any(|a| a == "--by-size");
     if by_size {

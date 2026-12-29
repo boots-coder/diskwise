@@ -98,15 +98,16 @@ pub fn human(b: u64) -> String {
     const U: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
     let mut v = b as f64;
     let mut i = 0;
-    while v >= 1000.0 && i < 4 {
+    // 按显示出来的位数判断：999.6 KB 会显示成 1000 KB，所以从 999.5 起就进到下一个单位
+    while v >= 999.5 && i < 4 {
         v /= 1000.0;
         i += 1;
     }
     if i == 0 {
         format!("{} B", b)
-    } else if v >= 100.0 {
+    } else if v >= 99.95 {
         format!("{:.0} {}", v, U[i])
-    } else if v >= 10.0 {
+    } else if v >= 9.995 {
         format!("{:.1} {}", v, U[i])
     } else {
         format!("{:.2} {}", v, U[i])
@@ -224,5 +225,49 @@ pub fn volume_used(path: &str) -> Option<u64> {
         None
     } else {
         Some(used as u64)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn human_uses_decimal_units_like_finder() {
+        assert_eq!(human(0), "0 B");
+        assert_eq!(human(999), "999 B");
+        assert_eq!(human(1000), "1.00 KB");
+        assert_eq!(human(2_700_000_000), "2.70 GB");
+        assert_eq!(human(12_600_000_000), "12.6 GB");
+        assert_eq!(human(494_380_000_000), "494 GB");
+        assert_eq!(human(2_000_000_000_000), "2.00 TB");
+        // 最大的单位是 TB，再大也不往上进
+        assert_eq!(human(5_000_000_000_000_000), "5000 TB");
+    }
+
+    #[test]
+    fn human_never_shows_1000_of_a_unit() {
+        // 四舍五入后会变成 1000 的，要进到下一个单位
+        assert_eq!(human(999_499), "999 KB");
+        assert_eq!(human(999_500), "1.00 MB");
+        assert_eq!(human(999_999_999), "1.00 GB");
+        // 位数跟着显示出来的值走，不出现 “100.0”“10.00”
+        assert_eq!(human(99_960_000), "100 MB");
+        assert_eq!(human(9_996_000), "10.0 MB");
+    }
+
+    #[test]
+    fn ago_reads_naturally() {
+        // 单元测试里没有调 init_lang，用的是默认的英文
+        let now = 1_800_000_000;
+        let day = 86400;
+        assert_eq!(ago(0, now), "unknown");
+        assert_eq!(ago(now - 3600, now), "today");
+        assert_eq!(ago(now - 5 * day, now), "5 d ago");
+        assert_eq!(ago(now - 90 * day, now), "3 mo ago");
+        assert_eq!(ago(now - 365 * day, now), "1 y ago");
+        assert_eq!(ago(now - 548 * day, now), "1.5 y ago");
+        // 时间在未来（时钟不准）也不出负数
+        assert_eq!(ago(now + 10 * day, now), "today");
     }
 }
