@@ -1,0 +1,78 @@
+name: Release
+
+# Push a tag like v0.1.0 to publish a release with a ready-to-run binary.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the tag matches Cargo.toml
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cargo_version="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          if [ "$version" != "$cargo_version" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match the version in Cargo.toml ($cargo_version)"
+            exit 1
+          fi
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build for Apple silicon and Intel
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --release --locked --target aarch64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin
+
+      # One binary that runs on both kinds of Mac.
+      - name: Package a universal binary
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          name="diskwise-$version-macos-universal"
+          mkdir -p "dist/$name"
+          lipo -create -output "dist/$name/diskwise" \
+            target/aarch64-apple-darwin/release/diskwise \
+            target/x86_64-apple-darwin/release/diskwise
+          lipo -info "dist/$name/diskwise"
+          "dist/$name/diskwise" demo --report --top 3 --lang en
+          cp README.md README.zh-CN.md LICENSE "dist/$name/"
+          tar -czf "dist/$name.tar.gz" -C dist "$name"
+          rm -r "dist/$name"
+          (cd dist && shasum -a 256 *.tar.gz | tee checksums.txt)
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "diskwise ${GITHUB_REF_NAME#v}" --generate-notes
+
+      # The Homebrew formula lives in this repository (Formula/diskwise.rb).
+      # Point it at the binary that was just published.
+      - name: Update the Homebrew formula
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          sha="$(shasum -a 256 "dist/diskwise-$version-macos-universal.tar.gz" | cut -d' ' -f1)"
+          git fetch origin +main:refs/remotes/origin/main
+          git checkout -B main origin/main
+          sed -i '' -E \
+            -e "s|releases/download/v[^/]+/diskwise-[^\"]+-macos-universal\.tar\.gz|releases/download/v$version/diskwise-$version-macos-universal.tar.gz|" \
+            -e "s|sha256 \"[0-9a-f]+\"|sha256 \"$sha\"|" \
+            Formula/diskwise.rb
+          grep -E 'url|sha256' Formula/diskwise.rb
+          if git diff --quiet -- Formula/diskwise.rb; then
+            echo "The formula already points at $version"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Formula: diskwise $version" -- Formula/diskwise.rb
+          git push origin main
