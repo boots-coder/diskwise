@@ -17,14 +17,29 @@ All images on this page were recorded in `diskwise demo`, a made-up disk that sh
 
 ## Install
 
-Requires macOS on APFS (Apple silicon or Intel) and a Rust toolchain.
+Requires macOS on APFS, Apple silicon or Intel.
+
+With Homebrew:
+
+```sh
+brew tap boots-coder/diskwise https://github.com/boots-coder/diskwise
+brew install boots-coder/diskwise/diskwise
+```
+
+The full name in the second line matters: recent Homebrew versions only load a formula from a third-party tap when you name it in full (or run `brew trust` first).
+
+Or build from source with a Rust toolchain:
 
 ```sh
 git clone https://github.com/boots-coder/diskwise.git && cd diskwise
-cargo build --release
+cargo build --release    # the binary is target/release/diskwise
+```
 
-./target/release/diskwise demo    # a made-up disk: nothing on yours is read or touched
-./target/release/diskwise         # scan your disk and open the local page
+Then:
+
+```sh
+diskwise demo    # a made-up disk: nothing on yours is read or touched
+diskwise         # scan your disk and open the local page
 ```
 
 The page is served on `127.0.0.1` only. For a complete scan, give your terminal Full Disk Access (System Settings → Privacy & Security); without it macOS hides some folders and diskwise tells you how many it could not read.
@@ -112,7 +127,7 @@ Pushing a tag like `v0.1.0` builds a universal binary, publishes it as a release
 
 ## Status
 
-Early, and built for one Mac first. On the list: installing with Homebrew, a shareable summary image, and turning identical files into APFS clones instead of deleting them.
+Early, and built for one Mac first. On the list: a shareable summary image, and turning identical files into APFS clones instead of deleting them.
 
 ## License
 

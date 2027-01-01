@@ -17,14 +17,29 @@ diskwise 有两点不一样：
 
 ## 安装
 
-需要 macOS（APFS，Apple 芯片和 Intel 都可以）和 Rust 工具链。
+需要 macOS（APFS），Apple 芯片和 Intel 都可以。
+
+用 Homebrew：
+
+```sh
+brew tap boots-coder/diskwise https://github.com/boots-coder/diskwise
+brew install boots-coder/diskwise/diskwise
+```
+
+第二行要写全名：新版 Homebrew 只在你写出全名（或者先 `brew trust`）时，才肯加载第三方 tap 里的配方。
+
+或者用 Rust 工具链从源码编译：
 
 ```sh
 git clone https://github.com/boots-coder/diskwise.git && cd diskwise
-cargo build --release
+cargo build --release    # 编出来的程序在 target/release/diskwise
+```
 
-./target/release/diskwise demo    # 一块编出来的盘：不读也不动你的磁盘
-./target/release/diskwise         # 扫描你的磁盘，打开本地网页
+然后：
+
+```sh
+diskwise demo    # 一块编出来的盘：不读也不动你的磁盘
+diskwise         # 扫描你的磁盘，打开本地网页
 ```
 
 网页只在 `127.0.0.1` 上能打开。想扫全，请给终端打开“完全磁盘访问权限”（系统设置 → 隐私与安全性）；没开的话 macOS 会藏起一部分目录，diskwise 会告诉你有多少个读不了。
@@ -112,7 +127,7 @@ cargo test
 
 ## 现状
 
-还在早期，先在一台 Mac 上打磨。接下来要做：用 Homebrew 安装、能分享的摘要图、把内容相同的文件变成 APFS 克隆（而不是删掉）。
+还在早期，先在一台 Mac 上打磨。接下来要做：能分享的摘要图、把内容相同的文件变成 APFS 克隆（而不是删掉）。
 
 ## 许可证
 
