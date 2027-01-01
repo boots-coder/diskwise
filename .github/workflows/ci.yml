@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -13,10 +14,12 @@ permissions:
   contents: read
 
 jobs:
+  # One job on purpose: macOS runners are often in short supply, and a second
+  # job means waiting in the queue a second time.
   test:
     name: Build and test
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
 
@@ -45,13 +48,7 @@ jobs:
         run: |
           for f in tools/demo-gif/*.mjs; do node --check "$f"; done
 
-  intel:
-    name: Build for Intel Macs
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-      - name: Add the Intel target
-        run: rustup target add x86_64-apple-darwin
-      - name: Build
-        run: cargo build --release --locked --target x86_64-apple-darwin
+      - name: Build for Intel Macs
+        run: |
+          rustup target add x86_64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin
