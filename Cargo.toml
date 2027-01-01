@@ -1,6 +1,6 @@
 [package]
 name = "diskwise"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "See what fills your Mac's disk, what deleting it would really free, and put it back if you were wrong"
 license = "MIT"

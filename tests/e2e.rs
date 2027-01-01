@@ -56,6 +56,32 @@ impl Sandbox {
         self.cmd().args(args).output().unwrap()
     }
 
+    /// 应该答完就退出的调用（--help、写错的参数）。万一它没退出、反而启动了服务，
+    /// 也只会扫沙盒、不开浏览器，10 秒后被杀掉，测试失败。
+    fn run_quick(&self, args: &[&str]) -> Output {
+        let mut child = self
+            .cmd()
+            .args(args)
+            .args(["--no-open", "--root"])
+            .arg(&self.root)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let t0 = Instant::now();
+        loop {
+            if child.try_wait().unwrap().is_some() {
+                return child.wait_with_output().unwrap();
+            }
+            if t0.elapsed() > Duration::from_secs(10) {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("`diskwise {}` did not exit", args.join(" "));
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     fn p(&self, rel: &str) -> PathBuf {
         self.home.join(rel)
     }
@@ -522,10 +548,54 @@ fn commands_explain_themselves_on_an_empty_start() {
 
     assert!(!sb.run(&["undo", "last"]).status.success());
 
-    let help = sb.run(&["help"]);
-    let usage = stderr(&help);
-    for cmd in ["diskwise scan", "diskwise report", "diskwise history", "diskwise undo", "diskwise demo"] {
+    let help = sb.run_quick(&["help"]);
+    assert!(help.status.success());
+    let usage = stdout(&help);
+    for cmd in ["diskwise scan", "diskwise report", "diskwise history", "diskwise undo", "diskwise demo", "--help"] {
         assert!(usage.contains(cmd), "usage should mention {cmd}:\n{usage}");
     }
+    assert!(sb.trash_names().is_empty());
+}
+
+/// `diskwise --help` 是装完以后第一个会敲的命令：它必须答完就退出。
+/// 写错的参数也一样，不能被当成“没带参数”而去扫整块盘、打开浏览器。
+#[test]
+fn help_version_and_typos_never_start_a_scan() {
+    let sb = Sandbox::new("flags");
+    let usage = stdout(&sb.run_quick(&["help"]));
+    for flag in ["--help", "-h"] {
+        let o = sb.run_quick(&[flag]);
+        assert!(o.status.success(), "{flag}");
+        assert_eq!(stdout(&o), usage, "{flag}");
+    }
+    // 跟在别的命令后面也一样
+    assert_eq!(stdout(&sb.run_quick(&["scan", "--help"])), usage);
+
+    for flag in ["--version", "-V", "version"] {
+        let o = sb.run_quick(&[flag]);
+        assert!(o.status.success(), "{flag}");
+        assert_eq!(stdout(&o).trim(), format!("diskwise {}", env!("CARGO_PKG_VERSION")), "{flag}");
+    }
+
+    let typo = sb.run_quick(&["--hlep"]);
+    assert_eq!(typo.status.code(), Some(2));
+    assert!(stderr(&typo).contains("Unknown option: --hlep"), "{}", stderr(&typo));
+    assert!(stderr(&typo).contains("diskwise scan"), "the usage text should follow");
+    assert!(stdout(&typo).is_empty());
+
+    let typo = sb.run_quick(&["report", "--jsno"]);
+    assert_eq!(typo.status.code(), Some(2));
+    assert!(stderr(&typo).contains("Unknown option: --jsno"));
+
+    let typo = sb.run_quick(&["sacn"]);
+    assert_eq!(typo.status.code(), Some(2));
+    assert!(stderr(&typo).contains("Unknown command: sacn"), "{}", stderr(&typo));
+
+    // 一个参数的值长得像命令也没关系
+    let o = sb.run_quick(&["history", "--lang", "zh"]);
+    assert!(o.status.success());
+
+    // 什么都没扫、没存
+    assert!(!sb.data.join("scan.bin").exists());
     assert!(sb.trash_names().is_empty());
 }

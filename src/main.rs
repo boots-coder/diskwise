@@ -345,8 +345,8 @@ fn new_server(root: &str, threads: usize, demo: Option<server::DemoVol>) -> Arc<
     })
 }
 
-fn usage() {
-    eprintln!("{}\n", tr!("diskwise —— 看清磁盘被什么占了、删掉到底能腾出多少，删错了能放回", "diskwise: see what fills your disk, what deleting really frees, and undo if you were wrong"));
+fn usage_text() -> String {
+    let mut out = format!("{}\n\n", tr!("diskwise —— 看清磁盘被什么占了、删掉到底能腾出多少，删错了能放回", "diskwise: see what fills your disk, what deleting really frees, and undo if you were wrong"));
     for (cmd, zh, en) in [
         ("diskwise", "打开本地网页（没有扫描结果就先扫一遍）", "open the local page (scans first if there is no result yet)"),
         ("diskwise serve [--port N] [--no-open] [--rescan]", "同上，可以指定端口", "same, with options"),
@@ -355,10 +355,31 @@ fn usage() {
         ("diskwise history", "清理记录（撤销清单）", "cleanup history (the undo journal)"),
         ("diskwise undo <id|last>", "把一批还在废纸篓里的东西放回原处", "put a batch that is still in the Trash back"),
         ("diskwise demo [--port N] [--report [--json]]", "用一块编出来的盘看看长什么样，不读也不动你的磁盘", "try it on a made-up disk; nothing on your disk is read or touched"),
+        ("diskwise --help | --version", "打印这段说明 / 版本号", "print this text / the version"),
     ] {
-        eprintln!("  {}\n      {}", cmd, tr!(zh, en));
+        out.push_str(&format!("  {}\n      {}\n", cmd, tr!(zh, en)));
     }
-    eprintln!("\n{}", tr!("通用参数：--root 路径（默认整个数据卷）  --threads N  --lang zh|en", "Common options: --root PATH (default: the whole data volume)  --threads N  --lang zh|en"));
+    out.push_str(&format!("\n{}\n", tr!("通用参数：--root 路径（默认整个数据卷）  --threads N  --lang zh|en", "Common options: --root PATH (default: the whole data volume)  --threads N  --lang zh|en")));
+    out
+}
+
+/// 不认识的参数。写错的参数要当场指出来：要是当成“没带参数”，就会去扫整块盘、打开浏览器。
+fn unknown_flag(rest: &[String]) -> Option<&String> {
+    const TAKES_VALUE: &[&str] = &["--port", "--root", "--threads", "--lang", "--top"];
+    const SWITCHES: &[&str] = &["--no-open", "--rescan", "--by-size", "--json", "--report"];
+    let mut i = 0;
+    while i < rest.len() {
+        let a = rest[i].as_str();
+        if TAKES_VALUE.contains(&a) {
+            i += 2; // 后面跟着的是它的值
+            continue;
+        }
+        if a.starts_with('-') && a.len() > 1 && !SWITCHES.contains(&a) {
+            return Some(&rest[i]);
+        }
+        i += 1;
+    }
+    None
 }
 
 fn main() {
@@ -367,7 +388,22 @@ fn main() {
     if let Some(l) = arg(&args, "--lang") {
         util::set_lang(&l);
     }
-    let cmd = args.get(1).map(|s| s.as_str()).filter(|c| !c.starts_with("--")).unwrap_or("serve");
+    let rest = args.get(1..).unwrap_or(&[]);
+    let first = rest.first().map(|s| s.as_str());
+    if first == Some("help") || rest.iter().any(|a| a == "--help" || a == "-h") {
+        print!("{}", usage_text());
+        return;
+    }
+    if first == Some("version") || rest.iter().any(|a| a == "--version" || a == "-V") {
+        println!("diskwise {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+    if let Some(bad) = unknown_flag(rest) {
+        eprintln!("{}\n", trf!("不认识的参数：{}", "Unknown option: {}", bad));
+        eprint!("{}", usage_text());
+        std::process::exit(2);
+    }
+    let cmd = first.filter(|c| !c.starts_with('-')).unwrap_or("serve");
     let threads = arg(&args, "--threads")
         .and_then(|s| s.parse().ok())
         .unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get()).unwrap_or(8));
@@ -457,6 +493,10 @@ fn main() {
             });
             server::serve(s, port, open);
         }
-        _ => usage(),
+        other => {
+            eprintln!("{}\n", trf!("不认识的命令：{}", "Unknown command: {}", other));
+            eprint!("{}", usage_text());
+            std::process::exit(2);
+        }
     }
 }

@@ -13,6 +13,7 @@ class Diskwise < Formula
   end
 
   test do
+    assert_match version.to_s, shell_output("#{bin}/diskwise --version")
     # The demo runs on a made-up disk, so it needs no access to real files.
     output = shell_output("#{bin}/diskwise demo --report --lang en")
     assert_match "Safe to delete", output
