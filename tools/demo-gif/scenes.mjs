@@ -5,7 +5,7 @@ const row = (id) => `#it-${id}`;
 
 // 一、主流程：勾选 → 移到废纸篓 → 彻底删除 → 预计和实测
 async function clean(r) {
-  await r.cap("这块盘只剩 <b>31.2 GB</b>。哪些能放心删？", "Only <b>31.2 GB</b> left. What is safe to delete?");
+  await r.cap("这块盘只剩 <b>31.2 GB</b>。diskwise 算出来：能腾出 <b>134 GB</b>", "Only <b>31.2 GB</b> left. diskwise finds <b>134 GB</b> you can get back");
   await r.hold(2400);
   await r.click("#quick button");
   await r.settle(350);
@@ -117,7 +117,7 @@ async function map(r) {
   const pt = (tail, leaf) => r.ev(`(() => { const q = S.rects.find((q) => q.leaf === ${leaf} && q.path.join("/").endsWith(${JSON.stringify(tail)})); if (!q) return null;
     const m = document.getElementById("map").getBoundingClientRect(); return { x: m.x + q.x + Math.min(q.w / 2, ${leaf ? 9999 : 60}), y: m.y + q.y + ${leaf ? "q.h * 0.62" : 9} }; })()`);
   const hover = async (tail, ms, leaf = true) => { const q = await pt(tail, leaf); if (!q) { r.p.problems.push("面积图里找不到 " + tail); return; } await r.moveTo(q.x, q.y, 560); await r.settle(160); await r.hold(ms); };
-  await r.cap("空间都在哪：方块越大占得越多，<b>蓝色越深越有把握能删</b>", "Where the space is: bigger box, more space; <b>darker blue, safer to delete</b>");
+  await r.cap("空间都在哪：方块越大占得越多，<b>紫色越深越有把握能删</b>", "Where the space is: bigger box, more space; <b>darker violet, safer to delete</b>");
   await r.reveal("#crumbs", { at: "start", pad: 10, ms: 700 });
   await r.hold(2600);
   await r.cap("停在一块上：它是什么、能不能删、能腾出多少", "Hover a box: what it is, whether it can go, how much it frees");

@@ -2,7 +2,7 @@
 
 **看清 Mac 的磁盘被什么占了、删掉它到底能腾出多少；删错了，原样放回。**
 
-[English](README.md)
+[English](README.md) · [![CI](https://github.com/boots-coder/diskwise/actions/workflows/ci.yml/badge.svg)](https://github.com/boots-coder/diskwise/actions/workflows/ci.yml)
 
 ![勾选可放心删的条目，移到废纸篓，彻底删除，对比预计和实测](docs/demo/clean-zh.gif)
 
@@ -15,9 +15,9 @@ diskwise 有两点不一样：
 
 本页所有动图都是在 `diskwise demo` 里录的：那是工具自带的一块编出来的盘。
 
-## 试一下
+## 安装
 
-需要 macOS（APFS）和 Rust 工具链。
+需要 macOS（APFS，Apple 芯片和 Intel 都可以）和 Rust 工具链。
 
 ```sh
 git clone https://github.com/boots-coder/diskwise.git && cd diskwise
@@ -67,7 +67,7 @@ diskwise 扫描时读出每个文件的克隆和链接信息，给每一条算�
 
 ![在面积图上悬停、点击](docs/demo/treemap-zh.gif)
 
-方块越大占得越多；蓝色越深，越有把握能删。点目录名钻进去，点一块跳到列表里对应的那一条。
+方块越大占得越多；紫色越深，越有把握能删，灰色的不是候选。点目录名钻进去，点一块跳到列表里对应的那一条。
 
 每一条都写明它是什么、怎么删才对（比如 `ollama rm`，或者“在‘照片’应用里删”），以及为什么这么判断：命中了哪条规则、上次什么时候用过、所在的 git 仓库有没有推到远端。
 
@@ -100,9 +100,19 @@ diskwise 扫描时读出每个文件的克隆和链接信息，给每一条算�
 
 扫描结果、撤销清单和设置都在 `~/.diskwise/` 下（从源码目录运行时，在源码旁边的 `data/` 和 `config/`）。diskwise 永远不会清理它自己的目录。
 
+## 开发
+
+```sh
+cargo test
+```
+
+端到端测试会在临时目录里造一个假的个人目录，让真正的程序对着它跑一遍：扫描、清理、放回、彻底删除。它不读也不动你自己的文件和废纸篓。每次推送，CI 都会跑一遍。
+
+推一个 `v0.1.0` 这样的标签，就会编出通用二进制、发布成一个版本，并把 Homebrew 配方指向它。
+
 ## 现状
 
-还在早期，先在一台 Mac 上打磨。接下来要做：Homebrew 安装、接进 CI 的测试、能分享的摘要图、把内容相同的文件变成 APFS 克隆（而不是删掉）。
+还在早期，先在一台 Mac 上打磨。接下来要做：用 Homebrew 安装、能分享的摘要图、把内容相同的文件变成 APFS 克隆（而不是删掉）。
 
 ## 许可证
 

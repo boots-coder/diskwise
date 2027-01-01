@@ -2,7 +2,7 @@
 
 **See what fills your Mac's disk, what deleting it would *really* free, and put it back if you were wrong.**
 
-[中文说明](README.zh-CN.md)
+[中文说明](README.zh-CN.md) · [![CI](https://github.com/boots-coder/diskwise/actions/workflows/ci.yml/badge.svg)](https://github.com/boots-coder/diskwise/actions/workflows/ci.yml)
 
 ![Tick the safe items, move them to the Trash, delete for good, and compare predicted with measured](docs/demo/clean-en.gif)
 
@@ -15,9 +15,9 @@ diskwise does two things differently:
 
 All images on this page were recorded in `diskwise demo`, a made-up disk that ships with the tool.
 
-## Try it
+## Install
 
-Requires macOS (APFS) and a Rust toolchain.
+Requires macOS on APFS (Apple silicon or Intel) and a Rust toolchain.
 
 ```sh
 git clone https://github.com/boots-coder/diskwise.git && cd diskwise
@@ -67,7 +67,7 @@ Some things cannot be cleaned from diskwise at all:
 
 ![Hover and click through the treemap](docs/demo/treemap-en.gif)
 
-Bigger boxes take more space; darker blue means more confidence that the item can go. Click a folder to go inside, click a box to jump to its row.
+Bigger boxes take more space; the darker the violet, the more confident diskwise is that the item can go, and gray is not a candidate. Click a folder name to zoom in, click a box to jump to its row.
 
 Every row says what the item is, how to remove it properly (for example `ollama rm`, or "delete from inside Photos"), and why it got its verdict: which rule matched, when it was last used, whether the git repository around it has been pushed.
 
@@ -100,9 +100,19 @@ This part has not been run against a live endpoint yet; treat it as experimental
 
 Scan results, the undo journal and settings live in `~/.diskwise/` (or in `data/` and `config/` next to the source when you run from a checkout). diskwise never cleans its own folder.
 
+## Development
+
+```sh
+cargo test
+```
+
+The end-to-end tests build a made-up home folder in a temp directory and run the real binary against it: scan, clean, undo, delete for good. They never read or touch your own files or your Trash. CI runs them on every push.
+
+Pushing a tag like `v0.1.0` builds a universal binary, publishes it as a release and points the Homebrew formula at it.
+
 ## Status
 
-Early, and built for one Mac first. On the list: a Homebrew formula, tests in CI, a shareable summary image, and turning identical files into APFS clones instead of deleting them.
+Early, and built for one Mac first. On the list: installing with Homebrew, a shareable summary image, and turning identical files into APFS clones instead of deleting them.
 
 ## License
 
