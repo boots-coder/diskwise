@@ -3,7 +3,7 @@ class Diskwise < Formula
   homepage "https://github.com/boots-coder/diskwise"
   # The release workflow rewrites the next two lines when a version tag is pushed.
   url "https://github.com/boots-coder/diskwise/releases/download/v0.1.0/diskwise-0.1.0-macos-universal.tar.gz"
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  sha256 "1e1ee21de8ef9270e955a11b41d3c462e82e10f2d3b100d7f7349fb64edd137f"
   license "MIT"
 
   depends_on :macos
